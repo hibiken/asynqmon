@@ -68,12 +68,13 @@ import {
   ARCHIVE_AGGREGATING_TASK_SUCCESS,
   LIST_AGGREGATING_TASKS_SUCCESS,
 } from "../actions/tasksActions";
-import { Queue } from "../api";
+import { ListQueuesResponse, Queue, QueueSnapshotStatus } from "../api";
 
 interface QueuesState {
   loading: boolean;
   hasData: boolean;
   fresh: boolean;
+  snapshot?: QueueSnapshotStatus;
   data: QueueInfo[];
   error: string;
 }
@@ -101,8 +102,13 @@ function queueEntries(queues: Queue[], previous: QueueInfo[] = []): QueueInfo[] 
   }));
 }
 
-export function restoreQueues(queues: Queue[]): QueuesState {
-  return { ...initialState, hasData: true, data: queueEntries(queues) };
+export function restoreQueues({ queues, snapshot }: ListQueuesResponse): QueuesState {
+  return {
+    ...initialState,
+    hasData: true,
+    data: queueEntries(queues),
+    snapshot: snapshot && { ...snapshot, refreshing: false, refresh_failed: false },
+  };
 }
 
 function queuesReducer(
@@ -116,16 +122,20 @@ function queuesReducer(
     case LIST_QUEUES_BEGIN:
       return { ...state, loading: true, error: "" };
 
-    case LIST_QUEUES_SUCCESS:
-      const { queues } = action.payload;
+    case LIST_QUEUES_SUCCESS: {
+      const { queues, snapshot } = action.payload;
+      // Preserva ações locais quando o servidor devolve a mesma leitura.
+      const sameSnapshot = snapshot && state.snapshot?.updated_at === snapshot.updated_at;
       return {
         ...state,
         loading: false,
         hasData: true,
-        fresh: true,
+        fresh: !snapshot?.stale,
+        snapshot,
         error: "",
-        data: queueEntries(queues, state.data),
+        data: sameSnapshot ? state.data : queueEntries(queues, state.data),
       };
+    }
 
     case LIST_QUEUES_ERROR:
       return {

@@ -67,6 +67,7 @@ function mapStateToProps(state: AppState) {
   return {
     hasData: state.queues.hasData,
     fresh: state.queues.fresh,
+    snapshot: state.queues.snapshot,
     queues: state.queues.data.map((q) => ({
       ...q.currentStats,
       requestPending: q.requestPending,
@@ -103,6 +104,8 @@ function DashboardView(props: Props) {
     dailyStatsKey,
   } = props;
   const classes = useStyles();
+  const { snapshot } = props;
+  const refreshFailed = Boolean(props.error || snapshot?.refresh_failed);
 
   usePolling(listQueuesAsync, pollInterval);
 
@@ -125,7 +128,7 @@ function DashboardView(props: Props) {
   return (
     <Container maxWidth="lg" className={classes.container}>
       <Grid container spacing={3}>
-        {props.error.length > 0 && (
+        {refreshFailed && (
           <Grid item xs={12}>
             <Alert severity="error">
               <AlertTitle>Error</AlertTitle>
@@ -237,9 +240,17 @@ function DashboardView(props: Props) {
 
         <Grid item xs={12} className={classes.tableContainer}>
           <Paper className={classes.paper} variant="outlined">
-            {!props.fresh && !props.error && (
+            {!props.fresh && !refreshFailed && (
               <Typography color="textSecondary" role="status">
                 {props.hasData ? "Refreshing queues…" : "Loading queues…"}
+              </Typography>
+            )}
+            {snapshot && (
+              <Typography color="textSecondary" variant="body2">
+                Last updated:{" "}
+                <time dateTime={snapshot.updated_at}>
+                  {new Date(snapshot.updated_at).toLocaleString()}
+                </time>
               </Typography>
             )}
             <QueuesOverviewTable

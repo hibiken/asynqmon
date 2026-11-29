@@ -49,6 +49,14 @@ export interface ListConnectionsResponse {
 
 export interface ListQueuesResponse {
   queues: Queue[];
+  snapshot?: QueueSnapshotStatus;
+}
+
+export interface QueueSnapshotStatus {
+  updated_at: string;
+  stale: boolean;
+  refreshing: boolean;
+  refresh_failed?: boolean;
 }
 
 export interface ListTasksResponse {

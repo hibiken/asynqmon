@@ -1,6 +1,6 @@
 import { AnyAction, combineReducers, configureStore, Dispatch, Middleware } from "@reduxjs/toolkit";
 import { SELECT_CONNECTION, selectConnection } from "./actions/connectionsActions";
-import { connectionKey, Queue } from "./api";
+import { connectionKey, ListQueuesResponse } from "./api";
 import settingsReducer from "./reducers/settingsReducer";
 import queuesReducer, { restoreQueues } from "./reducers/queuesReducer";
 import tasksReducer from "./reducers/tasksReducer";
@@ -26,7 +26,7 @@ const appReducer = combineReducers({
   redis: redisInfoReducer,
   metrics: metricsReducer,
   connections: connectionsReducer,
-  queueCache: (state: Record<string, Queue[]> = {}) => state,
+  queueCache: (state: Record<string, ListQueuesResponse> = {}) => state,
 });
 
 export type AppState = ReturnType<typeof appReducer>;
@@ -41,7 +41,10 @@ function rootReducer(state: AppState | undefined, action: AnyAction): AppState {
   if (previous && state.queues.hasData) {
     queueCache = {
       ...queueCache,
-      [connectionKey(previous)]: state.queues.data.map((q) => q.currentStats),
+      [connectionKey(previous)]: {
+        queues: state.queues.data.map((q) => q.currentStats),
+        snapshot: state.queues.snapshot,
+      },
     };
   }
 

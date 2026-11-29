@@ -2,6 +2,7 @@ import React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import App from "./App";
+import { listQueuesAsync } from "./actions/queuesActions";
 import { listConnections, listQueues, ListQueuesResponse, listQueueStats, pauseQueue, Queue } from "./api";
 import store from "./store";
 
@@ -46,9 +47,10 @@ test("refreshes only the active Redis selection and isolates cached rows and act
       requests.push({ connection, resolve, reject });
     })
   );
-  const finish = async (index: number, name: string) => {
-    await act(async () => requests[index].resolve({ queues: [queue(name)] }));
+  const finish = async (index: number, name: string, snapshot?: ListQueuesResponse["snapshot"]) => {
+    await act(async () => requests[index].resolve({ queues: [queue(name)], snapshot }));
   };
+  const pollQueues = () => act(() => { void store.dispatch(listQueuesAsync()); });
   const switchTo = (kind: string, name: string) =>
     fireEvent.click(within(screen.getByRole("navigation", { name: kind })).getByRole("link", { name }));
   const env = (name: string) => switchTo("Redis environments", name);
@@ -123,11 +125,29 @@ test("refreshes only the active Redis selection and isolates cached rows and act
     env("prod");
     expect(row("prod-cached")).toBeInTheDocument();
     expect(requests[6].connection).toEqual(prodJobs);
-    await finish(6, "dev-fresh");
+    const expired = { updated_at: "2026-01-01T01:02:03Z", stale: true, refreshing: true };
+    await finish(6, "dev-fresh", expired);
+    expect(screen.getByRole("status")).toHaveTextContent("Refreshing queues");
+    expect(screen.getByText("Last updated:").querySelector("time")).toHaveAttribute("datetime", expired.updated_at);
     await act(async () => finishPause());
     const sameNamedProdRow = row("dev-fresh")!.closest("tr")!;
     expect(within(sameNamedProdRow).getByText("run")).toBeInTheDocument();
     expect(requests).toHaveLength(7);
+
+    pollQueues();
+    await finish(7, "dev-fresh", { ...expired, refreshing: false, refresh_failed: true });
+    expect(screen.getByRole("alert")).toHaveTextContent("Showing the last loaded queues");
+    expect(row("dev-fresh")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("Last updated:").querySelector("time")).toHaveAttribute("datetime", expired.updated_at);
+
+    pollQueues();
+    const refreshed = { updated_at: "2026-01-01T01:03:10Z", stale: false, refreshing: false };
+    await finish(8, "prod-refreshed", refreshed);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(row("prod-refreshed")).toBeInTheDocument();
+    expect(screen.getByText("Last updated:").querySelector("time")).toHaveAttribute("datetime", refreshed.updated_at);
     expect(listConnections).toHaveBeenCalledTimes(1);
   } finally {
     log.mockRestore();
