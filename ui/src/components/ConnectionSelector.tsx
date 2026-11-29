@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import Button from "@material-ui/core/Button";
 import ButtonGroup from "@material-ui/core/ButtonGroup";
 import Chip from "@material-ui/core/Chip";
@@ -65,7 +66,9 @@ function SelectionLinks({ kind, choices, active, showLabel }: LinksProps) {
         {choices.map(({ label, target }) => (
           <Button
             key={label}
-            href={connectionHome(target)}
+            component={Link}
+            role="link"
+            to={connectionHome(target)}
             aria-current={label === active ? "true" : undefined}
             className={label === active ? `${classes.link} ${classes.current}` : classes.link}
           >

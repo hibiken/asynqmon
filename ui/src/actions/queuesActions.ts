@@ -1,17 +1,21 @@
 import { Dispatch } from "redux";
 import {
+  connectionKey,
   deleteQueue,
   listQueues,
   ListQueuesResponse,
   pauseQueue,
+  RedisConnection,
   resumeQueue,
 } from "../api";
+import type { AppState } from "../store";
 import { toErrorString, toErrorStringWithHttpStatus } from "../utils";
 
 // List of queue related action types.
 export const LIST_QUEUES_BEGIN = "LIST_QUEUES_BEGIN";
 export const LIST_QUEUES_SUCCESS = "LIST_QUEUES_SUCCESS";
 export const LIST_QUEUES_ERROR = "LIST_QUEUES_ERROR";
+export const PREFETCH_QUEUES_SUCCESS = "PREFETCH_QUEUES_SUCCESS";
 export const DELETE_QUEUE_BEGIN = "DELETE_QUEUE_BEGIN";
 export const DELETE_QUEUE_SUCCESS = "DELETE_QUEUE_SUCCESS";
 export const DELETE_QUEUE_ERROR = "DELETE_QUEUE_ERROR";
@@ -99,21 +103,53 @@ export type QueuesActionTypes =
   | ResumeQueueSuccessAction
   | ResumeQueueErrorAction;
 
+const inFlight = new Map<string, Promise<ListQueuesResponse>>();
+
+function fetchQueues(connection: RedisConnection) {
+  const key = connectionKey(connection);
+  const pending = inFlight.get(key);
+  if (pending) {
+    return pending;
+  }
+  const request = listQueues(connection).finally(() => inFlight.delete(key));
+  inFlight.set(key, request);
+  return request;
+}
+
 export function listQueuesAsync() {
-  return async (dispatch: Dispatch<QueuesActionTypes>) => {
+  return async (dispatch: Dispatch, getState: () => AppState) => {
+    const { connections: { selected, recent, visit }, queues } = getState();
+    if (!selected || queues.loading) {
+      return;
+    }
+
     dispatch({ type: LIST_QUEUES_BEGIN });
     try {
-      const response = await listQueues();
-      dispatch({
-        type: LIST_QUEUES_SUCCESS,
-        payload: response,
-      });
+      const payload = await fetchQueues(selected);
+      if (getState().connections.visit !== visit) {
+        return;
+      }
+      dispatch({ type: LIST_QUEUES_SUCCESS, payload });
     } catch (error) {
-      console.error(`listQueuesAsync: ${toErrorStringWithHttpStatus(error)}`);
-      dispatch({
-        type: LIST_QUEUES_ERROR,
-        error: toErrorString(error),
-      });
+      if (getState().connections.visit === visit) {
+        console.error(`listQueuesAsync: ${toErrorStringWithHttpStatus(error)}`);
+        dispatch({ type: LIST_QUEUES_ERROR, error: toErrorString(error) });
+      }
+      return;
+    }
+
+    const alternative = recent[1];
+    if (!queues.fresh && alternative && getState().connections.visit === visit) {
+      try {
+        const payload = await fetchQueues(alternative);
+        dispatch({
+          type: PREFETCH_QUEUES_SUCCESS,
+          key: connectionKey(alternative),
+          payload,
+        });
+      } catch {
+        // A falha da alternativa não altera a tabela nem o estado da seleção ativa.
+      }
     }
   };
 }

@@ -1,7 +1,7 @@
 import React from "react";
 import { connect, ConnectedProps } from "react-redux";
 import clsx from "clsx";
-import { BrowserRouter as Router, Switch, Route } from "react-router-dom";
+import { BrowserRouter as Router, Switch, Route, useHistory, useLocation } from "react-router-dom";
 import { makeStyles, ThemeProvider, useTheme as useMaterialTheme } from "@material-ui/core/styles";
 import CssBaseline from "@material-ui/core/CssBaseline";
 import AppBar from "@material-ui/core/AppBar";
@@ -27,10 +27,11 @@ import TimelineIcon from "@material-ui/icons/Timeline";
 import DoubleArrowIcon from "@material-ui/icons/DoubleArrow";
 import CloseIcon from "@material-ui/icons/Close";
 import { AppState } from "./store";
-import { paths as getPaths } from "./paths";
+import { connectionFromPath, paths as getPaths, scopeCurrentLocation } from "./paths";
+import { connectionKey, setSelectedConnection } from "./api";
 import { isDarkTheme, useTheme } from "./theme";
 import { closeSnackbar } from "./actions/snackbarActions";
-import { listConnectionsAsync } from "./actions/connectionsActions";
+import { listConnectionsAsync, selectConnection } from "./actions/connectionsActions";
 import { toggleDrawer } from "./actions/settingsActions";
 import ListItemLink from "./components/ListItemLink";
 import ConnectionSelector from "./components/ConnectionSelector";
@@ -144,6 +145,7 @@ function mapStateToProps(state: AppState) {
 const mapDispatchToProps = {
   closeSnackbar,
   listConnectionsAsync,
+  selectConnection,
   toggleDrawer,
 };
 
@@ -158,7 +160,9 @@ function App(props: ConnectedProps<typeof connector>) {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <AppLayout {...props} />
+      <Router>
+        <AppLayout {...props} />
+      </Router>
     </ThemeProvider>
   );
 }
@@ -166,180 +170,206 @@ function App(props: ConnectedProps<typeof connector>) {
 function AppLayout(props: ConnectedProps<typeof connector>) {
   const theme = useMaterialTheme();
   const classes = useStyles();
+  const history = useHistory();
+  // A assinatura acompanha o histórico e a URL bruta preserva os escapes dos links legados.
+  useLocation();
+  const requested = connectionFromPath();
   const paths = getPaths();
   const routePaths = getPaths(true);
-  const { listConnectionsAsync, connections } = props;
+  const { listConnectionsAsync, selectConnection, connections } = props;
+  const destination = requested === undefined ? connections.defaultSelection : requested;
+  const selected = destination
+    ? connections.connections.find(
+        ({ name, environment }) => name === destination.name && environment === destination.environment
+      ) ?? null
+    : null;
+  const needsScopedURL = requested === undefined && selected?.environment !== undefined;
+  const isSelecting = connections.loading || needsScopedURL || selected !== connections.selected;
+  const connectionError = connections.error || "This Redis environment or service is unavailable.";
   const showMetrics =
     window.PROMETHEUS_SERVER_ADDRESS && connections.connections.length === 1;
 
   React.useEffect(() => {
     listConnectionsAsync();
   }, [listConnectionsAsync]);
+
+  React.useLayoutEffect(() => {
+    if (connections.loading) {
+      return;
+    }
+    if (needsScopedURL && selected) {
+      history.replace(scopeCurrentLocation(selected));
+      return;
+    }
+    if (selected !== connections.selected) {
+      if (selected) {
+        setSelectedConnection(selected);
+      }
+      selectConnection(selected);
+    }
+  }, [connections.loading, connections.selected, history, needsScopedURL, selectConnection, selected]);
+
   return (
-    <Router>
-      <div className={classes.root}>
-        <AppBar
-          position="absolute"
-          className={classes.appBar}
-          variant="outlined"
-        >
-          <Toolbar className={classes.toolbar}>
-            <IconButton
-              edge="start"
-              color="inherit"
-              aria-label="open drawer"
-              onClick={props.toggleDrawer}
-              className={classes.menuButton}
-            >
-              <MenuIcon />
-            </IconButton>
-            {isDarkTheme(theme) ? (
-              <LogoDarkTheme className={classes.logo} height={48} />
-            ) : (
-              <Logo className={classes.logo} height={48} />
-            )}
-            <ConnectionSelector
-              connections={connections.connections}
-              selected={connections.selected}
-            />
-          </Toolbar>
-        </AppBar>
-        <div className={classes.mainContainer}>
-          <Drawer
-            variant="permanent"
-            classes={{
-              paper: clsx(
-                classes.drawerPaper,
-                !props.isDrawerOpen && classes.drawerPaperClose
-              ),
-            }}
-            open={props.isDrawerOpen}
+    <div className={classes.root}>
+      <AppBar
+        position="absolute"
+        className={classes.appBar}
+        variant="outlined"
+      >
+        <Toolbar className={classes.toolbar}>
+          <IconButton
+            edge="start"
+            color="inherit"
+            aria-label="open drawer"
+            onClick={props.toggleDrawer}
+            className={classes.menuButton}
           >
-            <Snackbar
-              anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-              open={props.snackbar.isOpen}
-              autoHideDuration={6000}
-              onClose={props.closeSnackbar}
-              TransitionComponent={SlideUpTransition}
-            >
-              <SnackbarContent
-                message={props.snackbar.message}
-                action={
-                  <IconButton
-                    size="small"
-                    aria-label="close"
-                    color="inherit"
-                    onClick={props.closeSnackbar}
-                  >
-                    <CloseIcon fontSize="small" />
-                  </IconButton>
-                }
-              />
-            </Snackbar>
-            <div className={classes.appBarSpacer} />
-            <div className={classes.sidebarContainer}>
-              <List>
-                <div>
-                  <ListItemLink
-                    to={paths.HOME}
-                    primary="Queues"
-                    icon={<BarChartIcon />}
-                  />
-                  <ListItemLink
-                    to={paths.SERVERS}
-                    primary="Servers"
-                    icon={<DoubleArrowIcon />}
-                  />
-                  <ListItemLink
-                    to={paths.SCHEDULERS}
-                    primary="Schedulers"
-                    icon={<ScheduleIcon />}
-                  />
-                  <ListItemLink
-                    to={paths.REDIS}
-                    primary="Redis"
-                    icon={<LayersIcon />}
-                  />
-                  {showMetrics && (
-                    <ListItemLink
-                      to={paths.QUEUE_METRICS}
-                      primary="Metrics"
-                      icon={<TimelineIcon />}
-                    />
-                  )}
-                </div>
-              </List>
-              <List>
+            <MenuIcon />
+          </IconButton>
+          {isDarkTheme(theme) ? (
+            <LogoDarkTheme className={classes.logo} height={48} />
+          ) : (
+            <Logo className={classes.logo} height={48} />
+          )}
+          <ConnectionSelector
+            connections={connections.connections}
+            selected={connections.selected}
+          />
+        </Toolbar>
+      </AppBar>
+      <div className={classes.mainContainer}>
+        <Drawer
+          variant="permanent"
+          classes={{
+            paper: clsx(
+              classes.drawerPaper,
+              !props.isDrawerOpen && classes.drawerPaperClose
+            ),
+          }}
+          open={props.isDrawerOpen}
+        >
+          <Snackbar
+            anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+            open={props.snackbar.isOpen}
+            autoHideDuration={6000}
+            onClose={props.closeSnackbar}
+            TransitionComponent={SlideUpTransition}
+          >
+            <SnackbarContent
+              message={props.snackbar.message}
+              action={
+                <IconButton
+                  size="small"
+                  aria-label="close"
+                  color="inherit"
+                  onClick={props.closeSnackbar}
+                >
+                  <CloseIcon fontSize="small" />
+                </IconButton>
+              }
+            />
+          </Snackbar>
+          <div className={classes.appBarSpacer} />
+          <div className={classes.sidebarContainer}>
+            <List>
+              <div>
                 <ListItemLink
-                  to={paths.SETTINGS}
-                  primary="Settings"
-                  icon={<SettingsIcon />}
+                  to={paths.HOME}
+                  primary="Queues"
+                  icon={<BarChartIcon />}
                 />
-                <ListItem
-                  button
-                  component="a"
-                  className={classes.listItem}
-                  href="https://github.com/hibiken/asynqmon/issues"
-                  target="_blank"
-                >
-                  <ListItemIcon>
-                    <FeedbackIcon />
-                  </ListItemIcon>
-                  <ListItemText primary="Send Feedback" />
-                </ListItem>
-              </List>
-            </div>
-          </Drawer>
-          <main className={classes.content}>
-            <div className={classes.contentWrapper}>
-              {connections.loading || !connections.selected ? (
-                <Typography
-                  className={classes.connectionStatus}
-                  role={connections.error ? "alert" : "status"}
-                  color={connections.error ? "error" : "textSecondary"}
-                >
-                  {connections.loading
-                    ? "Loading Redis environments…"
-                    : connections.error}
-                </Typography>
-              ) : (
-                <Switch>
-                  <Route exact path={routePaths.TASK_DETAILS}>
-                    <TaskDetailsView />
+                <ListItemLink
+                  to={paths.SERVERS}
+                  primary="Servers"
+                  icon={<DoubleArrowIcon />}
+                />
+                <ListItemLink
+                  to={paths.SCHEDULERS}
+                  primary="Schedulers"
+                  icon={<ScheduleIcon />}
+                />
+                <ListItemLink
+                  to={paths.REDIS}
+                  primary="Redis"
+                  icon={<LayersIcon />}
+                />
+                {showMetrics && (
+                  <ListItemLink
+                    to={paths.QUEUE_METRICS}
+                    primary="Metrics"
+                    icon={<TimelineIcon />}
+                  />
+                )}
+              </div>
+            </List>
+            <List>
+              <ListItemLink
+                to={paths.SETTINGS}
+                primary="Settings"
+                icon={<SettingsIcon />}
+              />
+              <ListItem
+                button
+                component="a"
+                className={classes.listItem}
+                href="https://github.com/hibiken/asynqmon/issues"
+                target="_blank"
+              >
+                <ListItemIcon>
+                  <FeedbackIcon />
+                </ListItemIcon>
+                <ListItemText primary="Send Feedback" />
+              </ListItem>
+            </List>
+          </div>
+        </Drawer>
+        <main className={classes.content}>
+          <div className={classes.contentWrapper}>
+            {isSelecting || !selected ? (
+              <Typography
+                className={classes.connectionStatus}
+                role={isSelecting ? "status" : "alert"}
+                color={isSelecting ? "textSecondary" : "error"}
+              >
+                {isSelecting ? "Loading Redis environments…" : connectionError}
+              </Typography>
+            ) : (
+              <Switch key={connectionKey(selected)}>
+                <Route exact path={routePaths.TASK_DETAILS}>
+                  <TaskDetailsView />
+                </Route>
+                <Route exact path={routePaths.QUEUE_DETAILS}>
+                  <TasksView />
+                </Route>
+                <Route exact path={routePaths.SCHEDULERS}>
+                  <SchedulersView />
+                </Route>
+                <Route exact path={routePaths.SERVERS}>
+                  <ServersView />
+                </Route>
+                <Route exact path={routePaths.REDIS}>
+                  <RedisInfoView />
+                </Route>
+                <Route exact path={routePaths.SETTINGS}>
+                  <SettingsView />
+                </Route>
+                <Route exact path={routePaths.HOME}>
+                  <DashboardView />
+                </Route>
+                {showMetrics && (
+                  <Route exact path={routePaths.QUEUE_METRICS}>
+                    <MetricsView />
                   </Route>
-                  <Route exact path={routePaths.QUEUE_DETAILS}>
-                    <TasksView />
-                  </Route>
-                  <Route exact path={routePaths.SCHEDULERS}>
-                    <SchedulersView />
-                  </Route>
-                  <Route exact path={routePaths.SERVERS}>
-                    <ServersView />
-                  </Route>
-                  <Route exact path={routePaths.REDIS}>
-                    <RedisInfoView />
-                  </Route>
-                  <Route exact path={routePaths.SETTINGS}>
-                    <SettingsView />
-                  </Route>
-                  <Route exact path={routePaths.HOME}>
-                    <DashboardView />
-                  </Route>
-                  {showMetrics && (
-                    <Route exact path={routePaths.QUEUE_METRICS}>
-                      <MetricsView />
-                    </Route>
-                  )}
-                  <Route path="*">
-                    <PageNotFoundView />
-                  </Route>
-                </Switch>
-              )}
-            </div>
-          </main>
-        </div>
+                )}
+                <Route path="*">
+                  <PageNotFoundView />
+                </Route>
+              </Switch>
+            )}
+          </div>
+        </main>
       </div>
-    </Router>
+    </div>
   );
 }
 

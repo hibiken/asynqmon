@@ -65,7 +65,8 @@ const useStyles = makeStyles((theme) => ({
 
 function mapStateToProps(state: AppState) {
   return {
-    loading: state.queues.loading,
+    hasData: state.queues.hasData,
+    fresh: state.queues.fresh,
     queues: state.queues.data.map((q) => ({
       ...q.currentStats,
       requestPending: q.requestPending,
@@ -128,8 +129,8 @@ function DashboardView(props: Props) {
           <Grid item xs={12}>
             <Alert severity="error">
               <AlertTitle>Error</AlertTitle>
-              Could not retrieve queues live data —{" "}
-              <strong>See the logs for details</strong>
+              Could not refresh queues.{" "}
+              {props.hasData && "Showing the last loaded queues."}
             </Alert>
           </Grid>
         )}
@@ -236,7 +237,11 @@ function DashboardView(props: Props) {
 
         <Grid item xs={12} className={classes.tableContainer}>
           <Paper className={classes.paper} variant="outlined">
-            {/* TODO: Add loading indicator  */}
+            {!props.fresh && !props.error && (
+              <Typography color="textSecondary" role="status">
+                {props.hasData ? "Refreshing queues…" : "Loading queues…"}
+              </Typography>
+            )}
             <QueuesOverviewTable
               queues={queues}
               onPauseClick={props.pauseQueueAsync}

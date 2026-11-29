@@ -72,6 +72,8 @@ import { Queue } from "../api";
 
 interface QueuesState {
   loading: boolean;
+  hasData: boolean;
+  fresh: boolean;
   data: QueueInfo[];
   error: string;
 }
@@ -82,7 +84,26 @@ export interface QueueInfo {
   requestPending: boolean; // indicates pause/resume/delete action is pending on this queue
 }
 
-const initialState: QueuesState = { data: [], loading: false, error: "" };
+const initialState: QueuesState = {
+  data: [],
+  loading: false,
+  hasData: false,
+  fresh: false,
+  error: "",
+};
+
+function queueEntries(queues: Queue[], previous: QueueInfo[] = []): QueueInfo[] {
+  const pending = new Set(previous.filter((q) => q.requestPending).map((q) => q.name));
+  return queues.map((q) => ({
+    name: q.queue,
+    currentStats: q,
+    requestPending: pending.has(q.queue),
+  }));
+}
+
+export function restoreQueues(queues: Queue[]): QueuesState {
+  return { ...initialState, hasData: true, data: queueEntries(queues) };
+}
 
 function queuesReducer(
   state = initialState,
@@ -93,19 +114,17 @@ function queuesReducer(
 ): QueuesState {
   switch (action.type) {
     case LIST_QUEUES_BEGIN:
-      return { ...state, loading: true };
+      return { ...state, loading: true, error: "" };
 
     case LIST_QUEUES_SUCCESS:
       const { queues } = action.payload;
       return {
         ...state,
         loading: false,
+        hasData: true,
+        fresh: true,
         error: "",
-        data: queues.map((q: Queue) => ({
-          name: q.queue,
-          currentStats: q,
-          requestPending: false,
-        })),
+        data: queueEntries(queues, state.data),
       };
 
     case LIST_QUEUES_ERROR:
