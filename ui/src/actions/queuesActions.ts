@@ -15,7 +15,6 @@ import { toErrorString, toErrorStringWithHttpStatus } from "../utils";
 export const LIST_QUEUES_BEGIN = "LIST_QUEUES_BEGIN";
 export const LIST_QUEUES_SUCCESS = "LIST_QUEUES_SUCCESS";
 export const LIST_QUEUES_ERROR = "LIST_QUEUES_ERROR";
-export const PREFETCH_QUEUES_SUCCESS = "PREFETCH_QUEUES_SUCCESS";
 export const DELETE_QUEUE_BEGIN = "DELETE_QUEUE_BEGIN";
 export const DELETE_QUEUE_SUCCESS = "DELETE_QUEUE_SUCCESS";
 export const DELETE_QUEUE_ERROR = "DELETE_QUEUE_ERROR";
@@ -118,7 +117,7 @@ function fetchQueues(connection: RedisConnection) {
 
 export function listQueuesAsync() {
   return async (dispatch: Dispatch, getState: () => AppState) => {
-    const { connections: { selected, recent, visit }, queues } = getState();
+    const { connections: { selected, visit }, queues } = getState();
     if (!selected || queues.loading) {
       return;
     }
@@ -134,21 +133,6 @@ export function listQueuesAsync() {
       if (getState().connections.visit === visit) {
         console.error(`listQueuesAsync: ${toErrorStringWithHttpStatus(error)}`);
         dispatch({ type: LIST_QUEUES_ERROR, error: toErrorString(error) });
-      }
-      return;
-    }
-
-    const alternative = recent[1];
-    if (!queues.fresh && alternative && getState().connections.visit === visit) {
-      try {
-        const payload = await fetchQueues(alternative);
-        dispatch({
-          type: PREFETCH_QUEUES_SUCCESS,
-          key: connectionKey(alternative),
-          payload,
-        });
-      } catch {
-        // A falha da alternativa não altera a tabela nem o estado da seleção ativa.
       }
     }
   };

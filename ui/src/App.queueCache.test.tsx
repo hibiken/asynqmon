@@ -25,7 +25,7 @@ function queue(name: string): Queue {
   };
 }
 
-test("shows scoped cached rows during refresh and prefetches only the last selection", async () => {
+test("refreshes only the active Redis selection and isolates cached rows and actions", async () => {
   window.ROOT_PATH = "/monitor";
   window.READ_ONLY = false;
   window.history.replaceState({}, "", "/monitor/environments/~dev/services/~jobs/");
@@ -67,74 +67,67 @@ test("shows scoped cached rows during refresh and prefetches only the last selec
     env("prod");
     expect(window.location.pathname).toBe("/monitor/environments/~prod/services/~jobs/");
     expect(row("dev-cached")).toBeNull();
-    expect(requests.map(r => r.connection)).toEqual([devJobs, prodJobs]);
+    expect(requests.map((request) => request.connection)).toEqual([devJobs, prodJobs]);
     await finish(1, "prod-cached");
     expect(row("prod-cached")).toBeInTheDocument();
-    expect(requests.map(r => r.connection)).toEqual([devJobs, prodJobs, devJobs]);
+    expect(requests).toHaveLength(2);
 
     env("dev");
     // A resposta da requisição 2 continua pendente quando a linha aparece.
     expect(row("dev-cached")).toHaveAttribute("href", "/monitor/environments/~dev/services/~jobs/queues/dev-cached");
     expect(screen.getByRole("status")).toHaveTextContent("Refreshing queues");
-    expect(requests).toHaveLength(3);
-    await finish(2, "dev-fresh");
-    expect(row("dev-fresh")).toBeInTheDocument();
-    expect(requests.map(r => r.connection)).toEqual([devJobs, prodJobs, devJobs, prodJobs]);
+    expect(requests[2].connection).toEqual(devJobs);
 
     service("other");
-    expect(row("dev-fresh")).toBeNull();
-    expect(requests[4].connection).toEqual(devOther);
-    await finish(4, "other-fresh");
-    expect(requests[5].connection).toEqual(devJobs);
-    await finish(3, "obsolete-prod");
-    expect(row("other-fresh")).toBeInTheDocument();
-    expect(row("obsolete-prod")).toBeNull();
+    expect(row("dev-cached")).toBeNull();
+    expect(requests[3].connection).toEqual(devOther);
 
     act(() => window.history.back());
     await waitFor(() => expect(window.location.pathname).toBe("/monitor/environments/~dev/services/~jobs/"));
-    expect(row("dev-fresh")).toBeInTheDocument();
+    expect(row("dev-cached")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Refreshing queues");
-    expect(requests).toHaveLength(6);
-    await act(async () => requests[5].reject(new Error("unavailable")));
-    expect(screen.getByRole("alert")).toHaveTextContent("Showing the last loaded queues");
+    expect(requests).toHaveLength(4);
+    await finish(3, "obsolete-other");
+    expect(row("obsolete-other")).toBeNull();
+    expect(row("dev-cached")).toBeInTheDocument();
+    await finish(2, "dev-fresh");
     expect(row("dev-fresh")).toBeInTheDocument();
-    expect(requests).toHaveLength(6);
+    expect(requests).toHaveLength(4);
 
     act(() => window.history.forward());
     await waitFor(() => expect(window.location.pathname).toBe("/monitor/environments/~dev/services/~other/"));
-    expect(row("other-fresh")).toBeInTheDocument();
     expect(row("dev-fresh")).toBeNull();
-    expect(requests[6].connection).toEqual(devOther);
-    await finish(6, "other-refreshed");
-    expect(requests[7].connection).toEqual(devJobs);
-    await finish(7, "dev-prefetched");
+    expect(row("obsolete-other")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading queues");
+    expect(requests[4].connection).toEqual(devOther);
+    await finish(4, "other-fresh");
+    expect(row("other-fresh")).toBeInTheDocument();
+    expect(requests).toHaveLength(5);
 
     service("jobs");
-    expect(row("dev-prefetched")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Refreshing queues");
-    expect(requests[8].connection).toEqual(devJobs);
+    expect(row("dev-fresh")).toBeInTheDocument();
+    expect(requests[5].connection).toEqual(devJobs);
+    await act(async () => requests[5].reject(new Error("unavailable")));
+    expect(screen.getByRole("alert")).toHaveTextContent("Showing the last loaded queues");
+    expect(row("dev-fresh")).toBeInTheDocument();
+
     let finishPause!: () => void;
     (pauseQueue as jest.Mock).mockReturnValue(new Promise<void>((resolve) => {
       finishPause = resolve;
     }));
-    const cachedRow = row("dev-prefetched")!.closest("tr")!;
+    const cachedRow = row("dev-fresh")!.closest("tr")!;
     fireEvent.mouseEnter(cachedRow.querySelector("td:last-child")!);
     fireEvent.click(within(cachedRow).getByRole("button", { name: "Pause" }));
-    expect(pauseQueue).toHaveBeenCalledWith("dev-prefetched");
+    expect(pauseQueue).toHaveBeenCalledWith("dev-fresh");
 
     env("prod");
     expect(row("prod-cached")).toBeInTheDocument();
-    expect(row("obsolete-prod")).toBeNull();
-    expect(requests[9].connection).toEqual(prodJobs);
-    await finish(8, "obsolete-dev");
-    expect(row("obsolete-dev")).toBeNull();
-    await finish(9, "dev-prefetched");
-
+    expect(requests[6].connection).toEqual(prodJobs);
+    await finish(6, "dev-fresh");
     await act(async () => finishPause());
-    const sameNamedProdRow = row("dev-prefetched")!.closest("tr")!;
+    const sameNamedProdRow = row("dev-fresh")!.closest("tr")!;
     expect(within(sameNamedProdRow).getByText("run")).toBeInTheDocument();
-    expect(requests[10].connection).toEqual(devJobs);
-    await finish(10, "dev-prefetched-fresh");
+    expect(requests).toHaveLength(7);
     expect(listConnections).toHaveBeenCalledTimes(1);
   } finally {
     log.mockRestore();

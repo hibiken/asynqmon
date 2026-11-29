@@ -5,8 +5,10 @@ const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
 const puppeteer = require(process.env.PUPPETEER_MODULE || "puppeteer-core");
 
-const [baseDir, patchDir, chrome, sampleCount = "8"] = process.argv.slice(2);
-assert(baseDir && patchDir && chrome, "Usage: node redis-queue-switch.cjs BASE_BUILD PATCH_BUILD CHROME [SAMPLES]");
+const args = process.argv.slice(2);
+const prefetchAB = args[0] === "--prefetch-ab";
+const [baseDir, patchDir, chrome, sampleCount = "8"] = prefetchAB ? args.slice(1) : args;
+assert(baseDir && patchDir && chrome, "Usage: node redis-queue-switch.cjs [--prefetch-ab] BASE_BUILD PATCH_BUILD CHROME [SAMPLES]");
 const count = Number(sampleCount);
 assert(Number.isInteger(count) && count > 0);
 
@@ -136,11 +138,11 @@ async function sample(browser, run, url, scenario) {
     const cdp = await page.createCDPSession();
     const pending = new Map();
     await cdp.send("Network.enable");
-    cdp.on("Network.requestWillBeSent", ({ request, requestId, timestamp }) => {
+    cdp.on("Network.requestWillBeSent", ({ request, requestId, timestamp, wallTime }) => {
       if (!request.url.endsWith("/api/queues")) return;
       const scope = Object.entries(request.headers).find(([name]) =>
         name.toLowerCase() === "x-asynqmon-redis-selection")?.[1];
-      pending.set(requestId, { env: scope?.split("/")[0], timestamp });
+      pending.set(requestId, { env: scope?.split("/")[0], timestamp, wallTime });
     });
     cdp.on("Network.responseReceived", ({ requestId, response }) => {
       const request = pending.get(requestId);
@@ -151,7 +153,13 @@ async function sample(browser, run, url, scenario) {
     cdp.on("Network.loadingFinished", ({ requestId, timestamp }) => {
       const request = pending.get(requestId);
       if (!request) return;
-      network.push({ env: request.env, revision: request.revision, apiMs: (timestamp - request.timestamp) * 1000 });
+      const apiMs = (timestamp - request.timestamp) * 1000;
+      network.push({
+        env: request.env,
+        revision: request.revision,
+        apiMs,
+        responseAt: request.wallTime * 1000 + apiMs,
+      });
       pending.delete(requestId);
     });
 
@@ -159,29 +167,50 @@ async function sample(browser, run, url, scenario) {
     await page.waitForSelector('table[aria-label="queues overview table"] a[href$="a-q00-r1"]');
     const cold = await click(page, "b", 1);
     await delay(125);
-    await click(page, "a", run.variant === "base" ? 2 : 3);
-    if (scenario === "completed") await delay(run.latency + 125);
-    const expected = run.variant === "patch" && scenario === "completed" ? 3 : 2;
-    const returned = await click(page, "b", expected);
+    const prefetchEnabled = run.variant === "patch";
+    const returnedToA = await click(page, "a", prefetchEnabled ? 3 : 2);
+    if (scenario !== "rapid" && scenario !== "in-flight") await delay(run.latency + 125);
+
+    const expected = prefetchEnabled && scenario === "completed" ? 3 : 2;
+    const returned = scenario === "no-return" ? null : await click(page, "b", expected);
     await delay(125);
 
     assert.deepEqual(run.invalidHeaders, []);
-    assert.equal(run.requests.filter((r) => r.env === "c").length, 0);
-    assert.equal(run.discovery, run.variant === "base" ? 4 : 1);
-    assert.equal(run.documents, run.variant === "base" ? 4 : 1);
-    assert.equal(run.requests.filter((r) => r.env === "a").length, run.variant === "base" ? 2 : 4);
-    assert.equal(run.requests.filter((r) => r.env === "b").length, expected);
+    const queueCount = (env) => run.requests.filter((r) => r.env === env).length;
+    assert.equal(queueCount("c"), 0);
+    const documents = prefetchAB || prefetchEnabled ? 1 : 4;
+    assert.equal(run.discovery, documents);
+    assert.equal(run.documents, documents);
+    assert.equal(queueCount("a"), prefetchEnabled ? returned ? 4 : 3 : 2);
 
     const b2 = run.requests.find((r) => r.env === "b" && r.revision === 2);
+    if (!returned) {
+      assert.equal(queueCount("b"), prefetchEnabled ? 2 : 1);
+      if (b2) assert(b2.ended);
+      return { cold, returnedToA, returned, prefetch: b2 ? "unused" : "none", network, ...run };
+    }
+
     const prefetch = b2.started >= returned.clicked ? "none" :
       b2.ended < returned.clicked ? "completed" : "in-flight";
-    assert.equal(prefetch, run.variant === "patch" ? scenario : "none");
-    assert.equal(returned.first.revision, run.variant === "base" ? returned.fresh.revision : expected - 1);
-    assert.equal(returned.first.refreshing, run.variant === "patch");
-    const freshRequest = run.requests.find((r) => r.env === "b" && r.revision === expected);
-    if (run.variant === "patch" && run.latency) assert(returned.first.at < freshRequest.ended);
+    if (!prefetchEnabled) {
+      assert.equal(prefetch, "none");
+    } else if (scenario === "rapid") {
+      assert.notEqual(prefetch, "none");
+      if (run.latency) assert.equal(prefetch, "in-flight");
+    } else {
+      assert.equal(prefetch, scenario);
+    }
+    const freshRevision = prefetch === "completed" ? 3 : 2;
+    assert.equal(returned.fresh.revision, freshRevision);
+    assert.equal(queueCount("b"), freshRevision);
+    const cached = prefetchAB || prefetchEnabled;
+    const firstRevision = prefetch === "completed" ? 2 : 1;
+    assert.equal(returned.first.revision, cached ? firstRevision : freshRevision);
+    assert.equal(returned.first.refreshing, cached);
+    const freshRequest = run.requests.find((r) => r.env === "b" && r.revision === freshRevision);
+    if (cached && run.latency) assert(returned.first.at < freshRequest.ended);
 
-    return { cold, returned, prefetch, network, ...run };
+    return { cold, returnedToA, returned, prefetch, network, ...run };
   } finally {
     await context.close();
   }
@@ -198,7 +227,10 @@ async function main() {
     const browserVersion = await browser.version();
     const samples = [];
 
-    for (const [latency, scenario] of [[0, "completed"], [400, "completed"], [400, "in-flight"]]) {
+    const scenarios = prefetchAB
+      ? [0, 400].flatMap((latency) => ["rapid", "completed", "no-return"].map((scenario) => [latency, scenario]))
+      : [[0, "completed"], [400, "completed"], [400, "in-flight"]];
+    for (const [latency, scenario] of scenarios) {
       for (let index = -1; index < count; index++) {
         for (const variant of index % 2 ? ["patch", "base"] : ["base", "patch"]) {
           Object.assign(run, { variant, latency, discovery: 0, documents: 0, stats: { a: 0, b: 0, c: 0 }, requests: [], invalidHeaders: [] });
@@ -208,7 +240,7 @@ async function main() {
         }
       }
     }
-    console.log(JSON.stringify({ browserVersion, samples }, null, 2));
+    console.log(JSON.stringify({ browserVersion, prefetchAB, samples }, null, 2));
   } finally {
     await browser?.close();
     server.close();

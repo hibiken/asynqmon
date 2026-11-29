@@ -2,6 +2,8 @@
 
 A comparação parte de `7d5cb8855cf29ae0d1331fc1a34f813d1cdc5f66` e mede o dashboard antes e depois do patch. O cache fica na memória da aba durante a navegação. A chave inclui endereço, ambiente e serviço ou conexão. Ao abrir a tabela, a primeira leitura bem-sucedida da seleção ativa dispara até um prefetch para a última seleção diferente visitada. Se o prefetch ainda estiver em curso ao voltar, a leitura ativa compartilha a requisição. Se já terminou, o dashboard mostra seu resultado e solicita novos dados.
 
+A decisão sobre o prefetch foi tomada em uma medição A/B que mantém o cache ativo nas duas variantes. [Parecer A/B](redis-queue-prefetch-ab.md)
+
 ## Método
 
 - Mesmo processo do Chrome Headless Shell 131.0.6778.204, mesma máquina macOS 26.7.3 arm64, viewport de 1280 × 900, Node 20.11.0 e Puppeteer Core 23.11.1. Cada amostra começa em um contexto isolado do navegador. Os builds de produção usam as mesmas dependências JavaScript. O servidor local serve a SPA, remove as fontes remotas e fornece as respostas sintéticas.
@@ -60,16 +62,19 @@ A partir da raiz do repositório, com as dependências da UI instaladas:
 
 ```sh
 baseline=$(mktemp -d)
+patch=$(mktemp -d)
 tools_dir=$(mktemp -d)
 git archive 7d5cb885 ui | tar -xf - -C "$baseline"
+git archive 728a681 ui | tar -xf - -C "$patch"
 ln -s "$(pwd)/ui/node_modules" "$baseline/ui/node_modules"
+ln -s "$(pwd)/ui/node_modules" "$patch/ui/node_modules"
 (cd "$baseline/ui" && NODE_OPTIONS=--openssl-legacy-provider yarn build)
-(cd ui && NODE_OPTIONS=--openssl-legacy-provider yarn build)
+(cd "$patch/ui" && NODE_OPTIONS=--openssl-legacy-provider yarn build)
 npm install --prefix "$tools_dir" puppeteer@23.11.1
 chrome=$(find "$HOME/.cache/puppeteer/chrome-headless-shell" -type f \
   -path '*/mac_arm-131.0.6778.204/*/chrome-headless-shell' -print -quit)
 PUPPETEER_MODULE="$tools_dir/node_modules/puppeteer-core" \
-  node ui/benchmarks/redis-queue-switch.cjs "$baseline/ui/build" ui/build "$chrome" 8 \
+  node ui/benchmarks/redis-queue-switch.cjs "$baseline/ui/build" "$patch/ui/build" "$chrome" 8 \
   > redis-queue-switch-results.json
 ```
 

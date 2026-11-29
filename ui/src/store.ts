@@ -1,6 +1,5 @@
 import { AnyAction, combineReducers, configureStore, Dispatch, Middleware } from "@reduxjs/toolkit";
 import { SELECT_CONNECTION, selectConnection } from "./actions/connectionsActions";
-import { PREFETCH_QUEUES_SUCCESS } from "./actions/queuesActions";
 import { connectionKey, Queue } from "./api";
 import settingsReducer from "./reducers/settingsReducer";
 import queuesReducer, { restoreQueues } from "./reducers/queuesReducer";
@@ -15,13 +14,6 @@ import metricsReducer from "./reducers/metricsReducer";
 import connectionsReducer from "./reducers/connectionsReducer";
 import { loadState } from "./localStorage";
 
-function queueCacheReducer(state: Record<string, Queue[]> = {}, action: AnyAction) {
-  if (action.type === PREFETCH_QUEUES_SUCCESS) {
-    return { ...state, [action.key]: action.payload.queues };
-  }
-  return state;
-}
-
 const appReducer = combineReducers({
   settings: settingsReducer,
   queues: queuesReducer,
@@ -34,7 +26,7 @@ const appReducer = combineReducers({
   redis: redisInfoReducer,
   metrics: metricsReducer,
   connections: connectionsReducer,
-  queueCache: queueCacheReducer,
+  queueCache: (state: Record<string, Queue[]> = {}) => state,
 });
 
 export type AppState = ReturnType<typeof appReducer>;

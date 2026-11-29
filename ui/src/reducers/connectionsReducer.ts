@@ -5,7 +5,7 @@ import {
   LIST_CONNECTIONS_SUCCESS,
   SELECT_CONNECTION,
 } from "../actions/connectionsActions";
-import { connectionKey, RedisConnection, RedisSelection } from "../api";
+import { RedisConnection, RedisSelection } from "../api";
 
 export interface ConnectionsState {
   loading: boolean;
@@ -13,7 +13,6 @@ export interface ConnectionsState {
   connections: RedisConnection[];
   selected: RedisConnection | null;
   defaultSelection: RedisSelection | null;
-  recent: RedisConnection[];
   visit: number;
 }
 
@@ -23,7 +22,6 @@ export const initialState: ConnectionsState = {
   connections: [],
   selected: null,
   defaultSelection: null,
-  recent: [],
   visit: 0,
 };
 
@@ -50,13 +48,9 @@ function connectionsReducer(
       if (selected === state.selected) {
         return state;
       }
-      const alternative = state.recent.find(
-        (connection) => selected && connectionKey(connection) !== connectionKey(selected)
-      );
       return {
         ...state,
         selected,
-        recent: selected ? (alternative ? [selected, alternative] : [selected]) : state.recent,
         visit: state.visit + 1,
       };
     }
