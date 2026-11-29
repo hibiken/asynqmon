@@ -10,21 +10,35 @@ const getBaseUrl = () =>
     : `http://localhost:8080${window.ROOT_PATH}/api`;
 
 const CONNECTION_HEADER = "X-Asynqmon-Connection-Encoded";
+const REDIS_SELECTION_HEADER = "X-Asynqmon-Redis-Selection";
 
 const axios = axiosClient.create();
 
-export function setSelectedConnectionName(name: string) {
-  axios.defaults.headers.common[CONNECTION_HEADER] = encodeURIComponent(name);
+export function setSelectedConnection(selection: RedisSelection) {
+  const headers = axios.defaults.headers.common;
+  delete headers[CONNECTION_HEADER];
+  delete headers[REDIS_SELECTION_HEADER];
+  if (selection.environment !== undefined) {
+    headers[REDIS_SELECTION_HEADER] =
+      `${encodeURIComponent(selection.environment)}/${encodeURIComponent(selection.name)}`;
+  } else {
+    headers[CONNECTION_HEADER] = encodeURIComponent(selection.name);
+  }
 }
 
-export interface RedisConnection {
+export interface RedisSelection {
   name: string;
+  environment?: string;
+}
+
+export interface RedisConnection extends RedisSelection {
   addr: string;
 }
 
 export interface ListConnectionsResponse {
   connections: RedisConnection[];
-  default: string;
+  default?: string;
+  default_selection?: RedisSelection;
 }
 
 export interface ListQueuesResponse {

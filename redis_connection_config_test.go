@@ -189,7 +189,7 @@ func TestConnectionRegistryAddWithPasswordAndDB(t *testing.T) {
 		t.Fatalf("Add: %v", err)
 	}
 
-	bundle, ok := reg.Get("secure")
+	bundle, ok := reg.Get(connectionKey{Name: "secure"})
 	if !ok {
 		t.Fatal("expected connection secure")
 	}
@@ -221,7 +221,7 @@ func TestConnectionRegistryAddRedisURL(t *testing.T) {
 		t.Fatalf("Add: %v", err)
 	}
 
-	bundle, ok := reg.Get("url")
+	bundle, ok := reg.Get(connectionKey{Name: "url"})
 	if !ok {
 		t.Fatal("expected connection url")
 	}
@@ -254,10 +254,12 @@ func TestConnectionRegistryListOmitsPassword(t *testing.T) {
 		t.Fatalf("Add: %v", err)
 	}
 
-	list := reg.List()
-	want := []RedisConnection{{Name: "a", Addr: "127.0.0.1:6379"}}
-	if diff := cmp.Diff(want, list); diff != "" {
-		t.Errorf("List() (-want,+got)\n%s", diff)
+	data, err := json.Marshal(reg.List())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != `[{"name":"a","addr":"127.0.0.1:6379"}]` {
+		t.Fatalf("unexpected discovery payload: %s", data)
 	}
 }
 
@@ -278,7 +280,7 @@ func TestConnectionRegistryDefaultsAndErrors(t *testing.T) {
 	if err := reg.Add(RedisConnection{Name: "b", Addr: "127.0.0.1:6380"}); err != nil {
 		t.Fatalf("Add b: %v", err)
 	}
-	if got := reg.DefaultName(); got != "a" {
+	if got := reg.Default().Name; got != "a" {
 		t.Errorf("DefaultName = %q, want a", got)
 	}
 	if err := reg.Add(RedisConnection{Name: "a", Addr: "127.0.0.1:6379"}); err == nil {
@@ -289,7 +291,7 @@ func TestConnectionRegistryDefaultsAndErrors(t *testing.T) {
 	if err := reg.Add(RedisConnection{Name: "c", ConnOpt: opt}); err != nil {
 		t.Fatalf("Add with ConnOpt: %v", err)
 	}
-	bundle, _ := reg.Get("c")
+	bundle, _ := reg.Get(connectionKey{Name: "c"})
 	client := bundle.redis.(*redis.Client)
 	if client.Options().Password != "from-opt" {
 		t.Errorf("ConnOpt password = %q, want from-opt", client.Options().Password)
@@ -310,6 +312,36 @@ func TestIsRedisURL(t *testing.T) {
 	for _, tc := range tests {
 		if got := isRedisURL(tc.in); got != tc.want {
 			t.Errorf("isRedisURL(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestParseRedisEnvironmentsConfig(t *testing.T) {
+	config, err := ParseRedisEnvironmentsConfig(`{
+		" Z /🚀 ":{
+			"shared": "redis://127.0.0.1:16380/2",
+			"addr": "127.0.0.1:16381"
+		},
+		"dev":{"shared":{"addr":"127.0.0.1:16379","db":1}}
+	}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config[" Z /🚀 "]["shared"].Addr != "redis://127.0.0.1:16380/2" ||
+		config[" Z /🚀 "]["addr"].Addr != "127.0.0.1:16381" ||
+		config["dev"]["shared"].DB != 1 {
+		t.Fatalf("unexpected grouped config: %#v", config)
+	}
+	for _, input := range []string{
+		`{}`, `{"dev":{}}`, `{"dev":"127.0.0.1:6379"}`,
+		`{"dev":{"svc":null}}`, `{"dev":{"svc":{"db":1}}}`,
+		`{"dev":{"":"127.0.0.1:6379"}}`, `{"":{"svc":"127.0.0.1:6379"}}`,
+		`{"dev":{"svc":"localhost:6379"},"dev":{"other":"localhost:6380"}}`,
+		`{"dev":{"svc":"localhost:6379","svc":"localhost:6380"}}`,
+		`{"dev":{"svc":"localhost:6379"}}{}`,
+	} {
+		if _, err := ParseRedisEnvironmentsConfig(input); err == nil {
+			t.Errorf("accepted invalid config %s", input)
 		}
 	}
 }

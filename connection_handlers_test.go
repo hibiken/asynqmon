@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -44,7 +45,7 @@ func TestEnvironmentRoutes(t *testing.T) {
 	}
 
 	rec = request("/api/queues", "removed")
-	if rec.Code != http.StatusBadRequest || rec.Header().Get("Vary") != connectionHeader+", "+encodedConnectionHeader {
+	if rec.Code != http.StatusBadRequest || rec.Header().Get("Vary") != connectionHeader+", "+encodedConnectionHeader+", "+redisSelectionHeader {
 		t.Fatalf("unknown environment returned %d with headers %v", rec.Code, rec.Header())
 	}
 
@@ -119,6 +120,55 @@ func TestConnectionSelectors(t *testing.T) {
 				}
 			} else if rec.Code != http.StatusOK || rec.Body.String() != tc.name {
 				t.Fatalf("got status %d and name %q, want %q", rec.Code, rec.Body.String(), tc.name)
+			}
+		})
+	}
+}
+
+func TestGroupedConnectionSelection(t *testing.T) {
+	h := New(Options{RedisEnvironments: RedisEnvironmentsConfig{
+		"dev":  {"shared": {Addr: "127.0.0.1:16379"}, "other": {Addr: "127.0.0.1:16381"}},
+		"prod": {"shared": {Addr: "127.0.0.1:16380"}},
+	}})
+	defer h.Close()
+
+	list := httptest.NewRecorder()
+	h.ServeHTTP(list, httptest.NewRequest(http.MethodGet, "/api/connections", nil))
+	const expected = `{"connections":[{"environment":"dev","name":"other","addr":"127.0.0.1:16381"},{"environment":"dev","name":"shared","addr":"127.0.0.1:16379"},{"environment":"prod","name":"shared","addr":"127.0.0.1:16380"}],"default_selection":{"environment":"dev","name":"other"}}`
+	if list.Code != http.StatusOK || strings.TrimSpace(list.Body.String()) != expected {
+		t.Fatalf("unexpected discovery response %d: %s", list.Code, list.Body)
+	}
+
+	handler := connectionMiddleware(h.registry, "/api/connections")(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(getConn(r).addr))
+		},
+	))
+	for _, tc := range []struct {
+		label, header, value, addr string
+	}{
+		{label: "omitted selects default", addr: "127.0.0.1:16381"},
+		{label: "dev shared", header: redisSelectionHeader, value: "dev/shared", addr: "127.0.0.1:16379"},
+		{label: "prod shared", header: redisSelectionHeader, value: "prod/shared", addr: "127.0.0.1:16380"},
+		{label: "service unavailable in env", header: redisSelectionHeader, value: "prod/other"},
+		{label: "unknown environment", header: redisSelectionHeader, value: "qa/shared"},
+		{label: "missing service", header: redisSelectionHeader, value: "dev"},
+		{label: "empty service", header: redisSelectionHeader, value: "dev/"},
+		{label: "flat selector cannot select grouped service", header: connectionHeader, value: "shared"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, "/api/queues/shared:pause", nil)
+			if tc.header != "" {
+				req.Header.Set(tc.header, tc.value)
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if tc.addr == "" {
+				if rec.Code != http.StatusBadRequest {
+					t.Fatalf("invalid selection returned %d", rec.Code)
+				}
+			} else if rec.Code != http.StatusOK || rec.Body.String() != tc.addr {
+				t.Fatalf("got status %d and addr %q, want %q", rec.Code, rec.Body.String(), tc.addr)
 			}
 		})
 	}

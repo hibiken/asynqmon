@@ -6,7 +6,7 @@ import {
   listServers,
   ListConnectionsResponse,
   listConnections,
-  setSelectedConnectionName,
+  setSelectedConnection,
 } from "./api";
 import store from "./store";
 
@@ -16,7 +16,7 @@ jest.mock("./api", () => ({
   ...jest.requireActual("./api"),
   listServers: jest.fn(),
   listConnections: jest.fn(),
-  setSelectedConnectionName: jest.fn(),
+  setSelectedConnection: jest.fn(),
 }));
 
 test("loads a scoped Redis page only after selecting its environment", async () => {
@@ -32,7 +32,7 @@ test("loads a scoped Redis page only after selecting its environment", async () 
   );
   (listServers as jest.MockedFunction<typeof listServers>).mockImplementation(
     async () => {
-      expect(setSelectedConnectionName).toHaveBeenCalledWith("Prod");
+      expect(setSelectedConnection).toHaveBeenCalledWith(expect.objectContaining({ name: "Prod" }));
       return { servers: [] };
     }
   );

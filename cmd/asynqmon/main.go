@@ -32,6 +32,9 @@ type Config struct {
 	//   pairs:         redis-a=host:6379,redis-b=redis://:pass@host:6380/0
 	RedisConnections string
 
+	// RedisEnvironments is a JSON map of environment → service → Redis settings.
+	RedisEnvironments string
+
 	// Redis connection options
 	RedisAddr         string
 	RedisDB           int
@@ -68,6 +71,7 @@ func parseFlags(progname string, args []string) (cfg *Config, output string, err
 	var conf Config
 	flags.IntVar(&conf.Port, "port", getEnvOrDefaultInt("PORT", 8080), "port number to use for web ui server")
 	flags.StringVar(&conf.RedisConnections, "redis-connections", getEnvDefaultString("ASYNQMON_REDIS_CONNECTIONS", ""), "named redis connections as JSON map (string or {addr,password,db}) or name=addr/url pairs")
+	flags.StringVar(&conf.RedisEnvironments, "redis-environments", getEnvDefaultString("ASYNQMON_REDIS_ENVIRONMENTS", ""), "JSON map of Redis environments to named services; mutually exclusive with --redis-connections")
 	flags.StringVar(&conf.RedisAddr, "redis-addr", getEnvDefaultString("REDIS_ADDR", "127.0.0.1:6379"), "address of redis server to connect to")
 	flags.IntVar(&conf.RedisDB, "redis-db", getEnvOrDefaultInt("REDIS_DB", 0), "redis database number")
 	flags.StringVar(&conf.RedisPassword, "redis-password", getEnvDefaultString("REDIS_PASSWORD", ""), "password to use when connecting to redis server")
@@ -84,6 +88,9 @@ func parseFlags(progname string, args []string) (cfg *Config, output string, err
 	err = flags.Parse(args)
 	if err != nil {
 		return nil, buf.String(), err
+	}
+	if strings.TrimSpace(conf.RedisConnections) != "" && strings.TrimSpace(conf.RedisEnvironments) != "" {
+		return nil, buf.String(), fmt.Errorf("--redis-connections and --redis-environments are mutually exclusive")
 	}
 	conf.Args = flags.Args()
 	return &conf, buf.String(), nil
@@ -159,11 +166,15 @@ func main() {
 	if err != nil {
 		log.Fatalf("invalid --redis-connections / ASYNQMON_REDIS_CONNECTIONS: %v", err)
 	}
-	namedConns := namedCfg.Connections()
+	environments, err := asynqmon.ParseRedisEnvironmentsConfig(cfg.RedisEnvironments)
+	if err != nil {
+		log.Fatalf("invalid --redis-environments / ASYNQMON_REDIS_ENVIRONMENTS: %v", err)
+	}
 
 	h := asynqmon.New(asynqmon.Options{
 		RedisConnOpt:      redisConnOpt,
-		RedisConnections:  namedConns,
+		RedisConnections:  namedCfg.Connections(),
+		RedisEnvironments: environments,
 		PayloadFormatter:  asynqmon.PayloadFormatterFunc(payloadFormatterFunc(cfg)),
 		ResultFormatter:   asynqmon.ResultFormatterFunc(resultFormatterFunc(cfg)),
 		PrometheusAddress: cfg.PrometheusServerAddr,
@@ -173,7 +184,7 @@ func main() {
 
 	c := cors.New(cors.Options{
 		AllowedMethods: []string{"GET", "POST", "DELETE"},
-		AllowedHeaders: []string{"Content-Type", "X-Asynqmon-Connection", "X-Asynqmon-Connection-Encoded"},
+		AllowedHeaders: []string{"Content-Type", "X-Asynqmon-Connection", "X-Asynqmon-Connection-Encoded", "X-Asynqmon-Redis-Selection"},
 	})
 	handler := c.Handler(h)
 	if cfg.EnableMetricsExporter {

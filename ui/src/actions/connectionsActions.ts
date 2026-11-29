@@ -2,9 +2,9 @@ import { Dispatch } from "redux";
 import {
   listConnections,
   RedisConnection,
-  setSelectedConnectionName,
+  setSelectedConnection,
 } from "../api";
-import { environmentNameFromPath } from "../paths";
+import { connectionFromPath, scopeCurrentLocation } from "../paths";
 import { toErrorString } from "../utils";
 
 export const LIST_CONNECTIONS_BEGIN = "LIST_CONNECTIONS_BEGIN";
@@ -18,7 +18,7 @@ interface ListConnectionsBeginAction {
 interface ListConnectionsSuccessAction {
   type: typeof LIST_CONNECTIONS_SUCCESS;
   connections: RedisConnection[];
-  selected: string;
+  selected: RedisConnection | null;
   error: string;
 }
 
@@ -37,17 +37,25 @@ export function listConnectionsAsync() {
     dispatch({ type: LIST_CONNECTIONS_BEGIN });
     try {
       const resp = await listConnections();
-      const requestedName = environmentNameFromPath();
-      const destination = requestedName === undefined ? resp.default : requestedName;
-      const selected = resp.connections.find(({ name }) => name === destination);
+      const requested = connectionFromPath();
+      const destination = requested === undefined
+        ? resp.default_selection || (resp.default ? { name: resp.default } : null)
+        : requested;
+      const selected = destination && resp.connections.find(({ name, environment }) =>
+        name === destination.name && environment === destination.environment
+      );
       if (selected) {
-        setSelectedConnectionName(selected.name);
+        if (requested === undefined && selected.environment !== undefined) {
+          window.location.replace(scopeCurrentLocation(selected));
+          return;
+        }
+        setSelectedConnection(selected);
       }
       dispatch({
         type: LIST_CONNECTIONS_SUCCESS,
         connections: resp.connections,
-        selected: selected?.name || "",
-        error: selected ? "" : "This Redis environment is unavailable.",
+        selected: selected || null,
+        error: selected ? "" : "This Redis environment or service is unavailable.",
       });
     } catch (error) {
       dispatch({

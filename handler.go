@@ -22,13 +22,17 @@ type Options struct {
 
 	// RedisConnOpt specifies the connection to a redis-server or redis-cluster.
 	//
-	// Required when RedisConnections is empty.
+	// Required when RedisConnections and RedisEnvironments are empty.
 	RedisConnOpt asynq.RedisConnOpt
 
 	// RedisConnections is an optional list of named Redis endpoints.
 	// When set, these are loaded into the connection registry at startup.
 	// Typical source: ASYNQMON_REDIS_CONNECTIONS env var / --redis-connections flag.
 	RedisConnections []RedisConnection
+
+	// RedisEnvironments groups named Redis services by environment.
+	// Mutually exclusive with RedisConnections.
+	RedisEnvironments RedisEnvironmentsConfig
 
 	// PayloadFormatter is used to convert payload bytes to string shown in the UI.
 	//
@@ -84,12 +88,20 @@ func New(opts Options) *HTTPHandler {
 	// Remove trailing slash from RootPath.
 	opts.RootPath = strings.TrimSuffix(opts.RootPath, "/")
 
+	if len(opts.RedisConnections) != 0 && len(opts.RedisEnvironments) != 0 {
+		panic("asynqmon.New: RedisConnections and RedisEnvironments are mutually exclusive")
+	}
 	reg := newConnectionRegistry()
 
 	for _, c := range opts.RedisConnections {
 		if err := reg.Add(c); err != nil {
 			panic(fmt.Sprintf("asynqmon.New: add connection %q: %v", c.Name, err))
 		}
+	}
+
+	if err := opts.RedisEnvironments.addTo(reg); err != nil {
+		reg.Close()
+		panic(fmt.Sprintf("asynqmon.New: add Redis environments: %v", err))
 	}
 
 	if reg.Len() == 0 && opts.RedisConnOpt != nil {
@@ -99,7 +111,7 @@ func New(opts Options) *HTTPHandler {
 	}
 
 	if reg.Len() == 0 {
-		panic("asynqmon.New: RedisConnOpt or RedisConnections is required")
+		panic("asynqmon.New: RedisConnOpt, RedisConnections or RedisEnvironments is required")
 	}
 
 	assets := &uiAssetsHandler{
@@ -117,7 +129,7 @@ func New(opts Options) *HTTPHandler {
 		registry:             reg,
 		rootPath:             opts.RootPath,
 		assets:               assets,
-		environmentURLPrefix: (&url.URL{Path: opts.RootPath + "/environments/~"}).EscapedPath(),
+		environmentURLPrefix: (&url.URL{Path: opts.RootPath + "/environments/"}).EscapedPath(),
 	}
 }
 

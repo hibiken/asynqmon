@@ -10,14 +10,14 @@ export interface ConnectionsState {
   loading: boolean;
   error: string;
   connections: RedisConnection[];
-  selected: string;
+  selected: RedisConnection | null;
 }
 
 export const initialState: ConnectionsState = {
   loading: true,
   error: "",
   connections: [],
-  selected: "",
+  selected: null,
 };
 
 function connectionsReducer(

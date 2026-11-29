@@ -136,3 +136,13 @@ func TestMakeRedisConnOpt(t *testing.T) {
 		})
 	}
 }
+
+func TestRedisEnvironmentFlagConflictsWithFlatConfig(t *testing.T) {
+	t.Setenv("ASYNQMON_REDIS_CONNECTIONS", `{"one":"127.0.0.1:16379"}`)
+	_, _, err := parseFlags("asynqmon", []string{
+		`--redis-environments={"dev":{"addr":"127.0.0.1:16380"}}`,
+	})
+	if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Fatalf("parseFlags returned %v, want conflicting config error", err)
+	}
+}

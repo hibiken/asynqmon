@@ -1,12 +1,12 @@
 {
   "files": {
-    "main.js": "/[[.RootPath]]/static/js/main.a66f92d3.js",
+    "main.js": "/[[.RootPath]]/static/js/main.02075fa4.js",
     "static/media/logo-color.svg": "/[[.RootPath]]/static/media/logo-color.c2b0c1f393a71462ee60d37c36104ae6.svg",
     "static/media/logo-white.svg": "/[[.RootPath]]/static/media/logo-white.3fa2ac5555c613ec4b23a244f14113de.svg",
     "index.html": "/[[.RootPath]]/index.html",
-    "main.a66f92d3.js.map": "/[[.RootPath]]/static/js/main.a66f92d3.js.map"
+    "main.02075fa4.js.map": "/[[.RootPath]]/static/js/main.02075fa4.js.map"
   },
   "entrypoints": [
-    "static/js/main.a66f92d3.js"
+    "static/js/main.02075fa4.js"
   ]
 }

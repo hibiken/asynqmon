@@ -1,4 +1,6 @@
-const environmentPrefix = () => `${window.ROOT_PATH}/environments/~`;
+import type { RedisSelection } from "./api";
+
+const environmentPrefix = () => `${window.ROOT_PATH}/environments/`;
 
 function encodeEnvironmentSegment(name: string): string {
   if (/^[A-Za-z0-9._~-]+$/.test(name)) {
@@ -13,35 +15,70 @@ function encodeEnvironmentSegment(name: string): string {
   return `+${escaped.replace(/%/g, "=")}`;
 }
 
-export function environmentNameFromPath(): string | null | undefined {
-  const pathname = window.location.pathname;
-  const prefix = environmentPrefix();
-  if (!pathname.startsWith(prefix)) {
-    return undefined;
+function decodeEnvironmentSegment(segment: string): string | null {
+  if (!segment.startsWith("~")) {
+    return null;
   }
-  const segment = pathname.slice(prefix.length).split("/")[0];
+  const value = segment.slice(1);
   try {
-    if (!segment.startsWith("+")) {
-      return decodeURIComponent(segment) || null;
+    if (!value.startsWith("+")) {
+      return decodeURIComponent(value) || null;
     }
-    const name = decodeURIComponent(segment.slice(1).replace(/=/g, "%"));
-    return name && encodeEnvironmentSegment(name) === segment ? name : null;
+    const name = decodeURIComponent(value.slice(1).replace(/=/g, "%"));
+    return name && encodeEnvironmentSegment(name) === value ? name : null;
   } catch {
     return null;
   }
 }
 
-export function environmentHome(name: string): string {
-  return `${environmentPrefix()}${encodeEnvironmentSegment(name)}/`;
+export function connectionFromPath(): RedisSelection | null | undefined {
+  const pathname = window.location.pathname;
+  const prefix = environmentPrefix();
+  if (!pathname.startsWith(prefix)) {
+    return pathname === prefix.slice(0, -1) ? null : undefined;
+  }
+  const [segment, section, serviceSegment = ""] = pathname
+    .slice(prefix.length)
+    .split("/");
+  const name = decodeEnvironmentSegment(segment);
+  if (name === null) {
+    return null;
+  }
+  if (section === "services") {
+    const service = decodeEnvironmentSegment(serviceSegment);
+    return service === null ? null : { environment: name, name: service };
+  }
+  return { name };
+}
+
+function connectionRoot({ name, environment }: RedisSelection): string {
+  const segment = encodeEnvironmentSegment(name);
+  if (environment === undefined) {
+    return `${environmentPrefix()}~${segment}`;
+  }
+  return `${environmentPrefix()}~${encodeEnvironmentSegment(environment)}/services/~${segment}`;
+}
+
+export function connectionHome(selection: RedisSelection): string {
+  return `${connectionRoot(selection)}/`;
+}
+
+export function scopeCurrentLocation(selection: RedisSelection): string {
+  const relativePath = window.location.pathname
+    .slice(window.ROOT_PATH.length)
+    .replace(/^\//, "");
+  return connectionHome(selection) + relativePath + window.location.search + window.location.hash;
 }
 
 export const paths = (matchEnvironment = false) => {
-  const name = environmentNameFromPath();
+  const selection = connectionFromPath();
   let root = window.ROOT_PATH;
-  if (name !== undefined) {
+  if (selection === null) {
+    root = `${environmentPrefix()}~`;
+  } else if (selection !== undefined) {
     root = matchEnvironment
-      ? `${window.ROOT_PATH}/environments/:environment`
-      : `${environmentPrefix()}${name === null ? "" : encodeEnvironmentSegment(name)}`;
+      ? `${window.ROOT_PATH}/environments/:environment${selection.environment === undefined ? "" : "/services/:service"}`
+      : connectionRoot(selection);
   }
   return {
     HOME: `${root}/`,
