@@ -2,8 +2,10 @@ import React from "react";
 import Button from "@material-ui/core/Button";
 import ButtonGroup from "@material-ui/core/ButtonGroup";
 import Chip from "@material-ui/core/Chip";
+import TextField from "@material-ui/core/TextField";
 import Typography from "@material-ui/core/Typography";
 import { makeStyles } from "@material-ui/core/styles";
+import Autocomplete from "@material-ui/lab/Autocomplete";
 import { RedisConnection, RedisSelection } from "../api";
 import { connectionHome } from "../paths";
 
@@ -14,10 +16,44 @@ const useStyles = makeStyles((theme) => ({
     gap: theme.spacing(2),
     overflowX: "auto",
   },
+  groupedRoot: {
+    marginLeft: "auto",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    minWidth: 0,
+    gap: theme.spacing(2),
+    [theme.breakpoints.down("xs")]: {
+      flex: 1,
+      gap: theme.spacing(1),
+    },
+  },
   group: {
     display: "flex",
     alignItems: "center",
     gap: theme.spacing(1),
+  },
+  groupedEnvironment: {
+    maxWidth: "55%",
+    overflowX: "auto",
+  },
+  environmentLabel: {
+    [theme.breakpoints.down("xs")]: {
+      display: "none",
+    },
+  },
+  serviceSelect: {
+    flex: "0 1 240px",
+    width: 240,
+    minWidth: 112,
+    "& input:not(:focus)": {
+      textOverflow: "ellipsis",
+    },
+  },
+  serviceOption: {
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    minWidth: 0,
   },
   link: {
     textTransform: "none",
@@ -43,24 +79,34 @@ interface Choice {
 }
 
 interface LinksProps {
-  kind: "Environment" | "Service";
   choices: Choice[];
   active?: string;
   showLabel?: boolean;
 }
 
+function displayName(value: string): string {
+  return value.trim() ? value : JSON.stringify(value);
+}
+
 function Name({ value }: { value: string }) {
   const classes = useStyles();
   return (
-    <bdi className={classes.name}>{value.trim() ? value : JSON.stringify(value)}</bdi>
+    <bdi className={classes.name}>{displayName(value)}</bdi>
   );
 }
 
-function SelectionLinks({ kind, choices, active, showLabel }: LinksProps) {
+function EnvironmentLinks({ choices, active, showLabel }: LinksProps) {
   const classes = useStyles();
   return (
-    <nav className={classes.group} aria-label={`Redis ${kind.toLowerCase()}s`}>
-      {showLabel && <Typography variant="body2">{kind}</Typography>}
+    <nav
+      className={showLabel ? `${classes.group} ${classes.groupedEnvironment}` : classes.group}
+      aria-label="Redis environments"
+    >
+      {showLabel && (
+        <Typography variant="body2" className={classes.environmentLabel}>
+          Environment
+        </Typography>
+      )}
       <ButtonGroup size="small" color="primary">
         {choices.map(({ label, target }) => (
           <Button
@@ -93,8 +139,7 @@ export default function ConnectionSelector({ connections, selected }: Props) {
     }
     return (
       <div className={classes.root}>
-        <SelectionLinks
-          kind="Environment"
+        <EnvironmentLinks
           choices={connections.map((target) => ({ label: target.name, target }))}
           active={selected?.name}
         />
@@ -111,19 +156,40 @@ export default function ConnectionSelector({ connections, selected }: Props) {
   });
   const services = connections.filter(({ environment }) => environment === selected?.environment);
   return (
-    <div className={classes.root}>
-      <SelectionLinks
-        kind="Environment"
+    <div className={classes.groupedRoot}>
+      <EnvironmentLinks
         choices={Array.from(environments, ([label, target]) => ({ label, target }))}
         active={selected?.environment}
         showLabel
       />
       {selected && (
-        <SelectionLinks
-          kind="Service"
-          choices={services.map((target) => ({ label: target.name, target }))}
-          active={selected.name}
-          showLabel
+        <Autocomplete
+          id="redis-service-selector"
+          aria-label="Service"
+          className={classes.serviceSelect}
+          options={services}
+          value={selected}
+          size="small"
+          openOnFocus
+          disableClearable
+          getOptionSelected={(option, value) => option.name === value.name}
+          getOptionLabel={(option) => displayName(option.name)}
+          renderOption={(option) => (
+            <bdi className={classes.serviceOption}>{displayName(option.name)}</bdi>
+          )}
+          onChange={(_, target) => {
+            if (target.name !== selected.name) {
+              window.location.assign(connectionHome(target));
+            }
+          }}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              label="Service"
+              variant="outlined"
+              inputProps={{ ...params.inputProps, title: displayName(selected.name) }}
+            />
+          )}
         />
       )}
     </div>

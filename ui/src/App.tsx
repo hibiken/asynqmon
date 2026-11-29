@@ -60,6 +60,16 @@ const useStyles = makeStyles((theme) => ({
     maxWidth: "45%",
     flexShrink: 0,
   },
+  groupedToolbar: {
+    [theme.breakpoints.down("xs")]: {
+      paddingRight: theme.spacing(1),
+    },
+  },
+  groupedLogo: {
+    [theme.breakpoints.down("xs")]: {
+      display: "none",
+    },
+  },
   toolbarIcon: {
     display: "flex",
     alignItems: "center",
@@ -169,6 +179,8 @@ function AppLayout(props: ConnectedProps<typeof connector>) {
   const paths = getPaths();
   const routePaths = getPaths(true);
   const { listConnectionsAsync, connections } = props;
+  const grouped = connections.connections[0]?.environment !== undefined;
+  const logoClass = clsx(classes.logo, grouped && classes.groupedLogo);
   const showMetrics =
     window.PROMETHEUS_SERVER_ADDRESS && connections.connections.length === 1;
 
@@ -183,7 +195,7 @@ function AppLayout(props: ConnectedProps<typeof connector>) {
           className={classes.appBar}
           variant="outlined"
         >
-          <Toolbar className={classes.toolbar}>
+          <Toolbar className={clsx(classes.toolbar, grouped && classes.groupedToolbar)}>
             <IconButton
               edge="start"
               color="inherit"
@@ -194,9 +206,9 @@ function AppLayout(props: ConnectedProps<typeof connector>) {
               <MenuIcon />
             </IconButton>
             {isDarkTheme(theme) ? (
-              <LogoDarkTheme className={classes.logo} height={48} />
+              <LogoDarkTheme className={logoClass} height={48} />
             ) : (
-              <Logo className={classes.logo} height={48} />
+              <Logo className={logoClass} height={48} />
             )}
             <ConnectionSelector
               connections={connections.connections}
