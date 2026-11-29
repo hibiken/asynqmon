@@ -43,7 +43,7 @@ const useStyles = makeStyles((theme) => ({
   },
   infoIcon: {
     marginLeft: theme.spacing(1),
-    color: theme.palette.grey[500],
+    color: theme.palette.text.secondary,
     cursor: "pointer",
   },
   errorMessage: {
@@ -52,7 +52,7 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "center",
   },
   warningIcon: {
-    color: "#ff6700",
+    color: theme.palette.warning.main,
     marginRight: 6,
   },
 }));

@@ -1,4 +1,4 @@
-import { ThemePreference } from "../reducers/settingsReducer";
+import { ThemePreference } from "../theme";
 import { DailyStatsKey } from "../views/DashboardView";
 // List of settings related action types.
 export const POLL_INTERVAL_CHANGE = "POLL_INTERVAL_CHANGE";

@@ -1,5 +1,6 @@
 import { useTheme } from "@material-ui/core/styles";
 import React from "react";
+import { chartTooltipProps } from "./chartStyles";
 import {
   LineChart,
   Line,
@@ -48,24 +49,16 @@ function toChartData(metrics: Metrics[]): ChartData[] {
   return Object.values(byTimestamp);
 }
 
-const lineColors = [
-  "#2085ec",
-  "#72b4eb",
-  "#0a417a",
-  "#8464a0",
-  "#cea9bc",
-  "#323232",
-];
-
 function QueueMetricsChart(props: Props) {
   const theme = useTheme();
+  const lineColors = theme.chartColors.metrics;
 
   const data = toChartData(props.data);
   const keys = props.data.map((x) => x.metric.queue);
   return (
     <ResponsiveContainer height={260}>
       <LineChart data={data}>
-        <CartesianGrid strokeDasharray="3 3" />
+        <CartesianGrid stroke={theme.palette.divider} strokeDasharray="3 3" />
         <XAxis
           minTickGap={10}
           dataKey="timestamp"
@@ -82,6 +75,7 @@ function QueueMetricsChart(props: Props) {
           stroke={theme.palette.text.secondary}
         />
         <Tooltip
+          {...chartTooltipProps(theme)}
           labelFormatter={(timestamp: number) => {
             return new Date(timestamp * 1000).toLocaleTimeString();
           }}

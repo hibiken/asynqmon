@@ -1,5 +1,6 @@
 import { initialState as settingsInitialState } from "./reducers/settingsReducer"
 import { initialState as connectionsInitialState } from "./reducers/connectionsReducer"
+import { normalizeThemePreference } from "./theme";
 import { AppState } from "./store";
 import { setSelectedConnectionName } from "./api";
 
@@ -19,7 +20,8 @@ export function loadState(): Partial<AppState> {
     return {
       settings: {
         ...settingsInitialState,
-        ...(savedState.settings || {}),
+        ...savedState.settings,
+        themePreference: normalizeThemePreference(savedState.settings?.themePreference),
       },
       connections: {
         ...connectionsInitialState,

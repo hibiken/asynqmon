@@ -9,11 +9,7 @@ import {
 import { defaultPageSize } from "../components/TablePaginationActions"
 import { DailyStatsKey, defaultDailyStatsKey } from "../views/DashboardView";
 
-export enum ThemePreference {
-  SystemDefault,
-  Always,
-  Never,
-}
+import { ThemePreference } from "../theme";
 
 export interface SettingsState {
   // Time duration between data refresh.
@@ -34,7 +30,7 @@ export interface SettingsState {
 
 export const initialState: SettingsState = {
   pollInterval: 8,
-  themePreference: ThemePreference.SystemDefault,
+  themePreference: "system",
   isDrawerOpen: true,
   taskRowsPerPage: defaultPageSize,
   dailyStatsChartType: defaultDailyStatsKey,

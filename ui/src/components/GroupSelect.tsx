@@ -6,7 +6,6 @@ import useMediaQuery from "@material-ui/core/useMediaQuery";
 import ListSubheader from "@material-ui/core/ListSubheader";
 import { VariableSizeList, ListChildComponentProps } from "react-window";
 import { GroupInfo } from "../api";
-import { isDarkTheme } from "../theme";
 
 const useStyles = makeStyles((theme) => ({
   groupSelectOption: {
@@ -17,9 +16,7 @@ const useStyles = makeStyles((theme) => ({
   groupSize: {
     fontSize: "12px",
     color: theme.palette.text.secondary,
-    background: isDarkTheme(theme)
-      ? "#303030"
-      : theme.palette.background.default,
+    background: theme.palette.background.default,
     textAlign: "center",
     padding: "3px 6px",
     borderRadius: "10px",

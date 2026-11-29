@@ -4,10 +4,10 @@ import Tooltip from "@material-ui/core/Tooltip";
 // Export custom style tooltip.
 export default withStyles((theme: Theme) => ({
   tooltip: {
-    backgroundColor: "#f5f5f9",
-    color: "rgba(0, 0, 0, 0.87)",
+    backgroundColor: theme.palette.background.paper,
+    color: theme.palette.text.primary,
     maxWidth: 400,
     fontSize: theme.typography.pxToRem(12),
-    border: "1px solid #dadde9",
+    border: `1px solid ${theme.palette.divider}`,
   },
 }))(Tooltip);
