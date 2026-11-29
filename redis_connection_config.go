@@ -133,7 +133,7 @@ func (m RedisConnectionsConfig) Connections() []RedisConnection {
 type RedisEnvironmentsConfig map[string]RedisConnectionsConfig
 
 // ParseRedisEnvironmentsConfig reads the grouped JSON form. Each service
-// accepts the same settings as an entry in RedisConnectionsConfig.
+// requires an object with a non-empty addr and optional password and db.
 func ParseRedisEnvironmentsConfig(raw string) (RedisEnvironmentsConfig, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -151,12 +151,16 @@ func ParseRedisEnvironmentsConfig(raw string) (RedisEnvironmentsConfig, error) {
 		}
 		configs := make(RedisConnectionsConfig, len(services))
 		for service, serviceJSON := range services {
+			serviceJSON = bytes.TrimSpace(serviceJSON)
+			if len(serviceJSON) == 0 || serviceJSON[0] != '{' {
+				return nil, fmt.Errorf("service %q in environment %q requires an object with a non-empty addr", service, environment)
+			}
 			var config RedisConnectionConfig
 			if err := json.Unmarshal(serviceJSON, &config); err != nil {
 				return nil, fmt.Errorf("service %q in environment %q: %w", service, environment, err)
 			}
 			if config.Addr == "" {
-				return nil, fmt.Errorf("service %q in environment %q needs non-empty addr", service, environment)
+				return nil, fmt.Errorf("service %q in environment %q requires an object with a non-empty addr", service, environment)
 			}
 			configs[service] = config
 		}

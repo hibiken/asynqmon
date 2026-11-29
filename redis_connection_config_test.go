@@ -2,6 +2,7 @@ package asynqmon
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -319,29 +320,49 @@ func TestIsRedisURL(t *testing.T) {
 func TestParseRedisEnvironmentsConfig(t *testing.T) {
 	config, err := ParseRedisEnvironmentsConfig(`{
 		" Z /🚀 ":{
-			"shared": "redis://127.0.0.1:16380/2",
-			"addr": "127.0.0.1:16381"
+			"shared": {"addr":"redis://127.0.0.1:16380/2"},
+			"addr": {"addr":"127.0.0.1:16381"}
 		},
-		"dev":{"shared":{"addr":"127.0.0.1:16379","db":1}}
+		"dev":{"shared":{"addr":"127.0.0.1:16379","db":1,"password":"example"}}
 	}`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if config[" Z /🚀 "]["shared"].Addr != "redis://127.0.0.1:16380/2" ||
 		config[" Z /🚀 "]["addr"].Addr != "127.0.0.1:16381" ||
-		config["dev"]["shared"].DB != 1 {
+		config["dev"]["shared"] != (RedisConnectionConfig{
+			Addr: "127.0.0.1:16379", DB: 1, Password: "example",
+		}) {
 		t.Fatalf("unexpected grouped config: %#v", config)
 	}
 	for _, input := range []string{
 		`{}`, `{"dev":{}}`, `{"dev":"127.0.0.1:6379"}`,
-		`{"dev":{"svc":null}}`, `{"dev":{"svc":{"db":1}}}`,
-		`{"dev":{"":"127.0.0.1:6379"}}`, `{"":{"svc":"127.0.0.1:6379"}}`,
-		`{"dev":{"svc":"localhost:6379"},"dev":{"other":"localhost:6380"}}`,
-		`{"dev":{"svc":"localhost:6379","svc":"localhost:6380"}}`,
-		`{"dev":{"svc":"localhost:6379"}}{}`,
+		`{"dev":{"":{"addr":"127.0.0.1:6379"}}}`, `{"":{"svc":{"addr":"127.0.0.1:6379"}}}`,
+		`{"dev":{"svc":{"addr":"localhost:6379"}},"dev":{"other":{"addr":"localhost:6380"}}}`,
+		`{"dev":{"svc":{"addr":"localhost:6379"},"svc":{"addr":"localhost:6380"}}}`,
+		`{"dev":{"svc":{"addr":"localhost:6379"}}}{}`,
 	} {
 		if _, err := ParseRedisEnvironmentsConfig(input); err == nil {
 			t.Errorf("accepted invalid config %s", input)
 		}
+	}
+}
+
+func TestGroupedServiceRequiresObjectWithAddr(t *testing.T) {
+	for _, value := range []string{
+		`"127.0.0.1:6379"`,
+		`"redis://127.0.0.1:6379/1"`,
+		`null`,
+		`{"db":1}`,
+		`{"addr":""}`,
+		`{"addr":"   "}`,
+	} {
+		t.Run(value, func(t *testing.T) {
+			_, err := ParseRedisEnvironmentsConfig(`{"dev":{"svc":` + value + `}}`)
+			const want = `service "svc" in environment "dev" requires an object with a non-empty addr`
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("got error %v, want %q", err, want)
+			}
+		})
 	}
 }

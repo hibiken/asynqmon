@@ -101,7 +101,7 @@ _Note_: Use `--redis-url` to specify address, db-number, and password with one f
 | Flag                              | Env                       | Description                                                                                                                  | Default          |
 | --------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `--port`(int)                     | `PORT`                    | port number to use for web ui server                                                                                         | 8080             |
-| `--redis-environments`(string)    | `ASYNQMON_REDIS_ENVIRONMENTS` | grouped JSON map of environment → service → Redis settings | "" |
+| `--redis-environments`(string)    | `ASYNQMON_REDIS_ENVIRONMENTS` | grouped JSON map of environment → service → object with required `addr` | "" |
 | `--redis-connections`(string)     | `ASYNQMON_REDIS_CONNECTIONS` | named redis map: JSON `{"a":{"addr":"host:6379","password":"x"}}` or pairs / redis URLs                                  | ""               |
 | `---redis-url`(string)            | `REDIS_URL`               | URL to redis or sentinel server. See [godoc](https://pkg.go.dev/github.com/hibiken/asynq#ParseRedisURI) for supported format | ""               |
 | `--redis-addr`(string)            | `REDIS_ADDR`              | address of redis server to connect to                                                                                        | "127.0.0.1:6379" |
@@ -145,8 +145,9 @@ $ ./asynqmon --redis-cluster-nodes=localhost:7000,localhost:7001,localhost:7002,
 ### Redis environments and services
 
 Set `ASYNQMON_REDIS_ENVIRONMENTS` or `--redis-environments` to a JSON object
-mapping environment names to service names and Redis settings. Each service
-accepts an address, a Redis URL, or an object with `addr`, `password` and `db`.
+mapping environment names to service objects. Each service requires a non-empty
+`addr` with an address or Redis URL and accepts optional `password` and `db`.
+An address or URL supplied as a standalone string is rejected.
 Environment and service names are case-sensitive, non-empty Unicode strings.
 Use JSON string keys for names that include spaces, commas, equals signs, or slashes.
 
@@ -156,11 +157,11 @@ To try the UI with local Redis instances:
 docker compose up -d
 ASYNQMON_REDIS_ENVIRONMENTS='{
   "dev": {
-    "autosservico-credito": {"addr":"127.0.0.1:16379"},
-    "credit-integrations": "redis://127.0.0.1:16379/1"
+    "nebula-worker": {"addr":"127.0.0.1:16379"},
+    "aurora-jobs": {"addr":"redis://127.0.0.1:16379/1"}
   },
   "prod": {
-    "autosservico-credito": "127.0.0.1:16380"
+    "nebula-worker": {"addr":"127.0.0.1:16380"}
   }
 }' go run ./cmd/asynqmon
 ```
@@ -173,7 +174,7 @@ The header has separate environment and service controls. Switching environments
 keeps the current service when it exists in the destination. Otherwise the UI
 selects the first service by name in that environment. An unscoped page opens the
 first environment and service by name. A scoped URL such as
-`/environments/~dev/services/~autosservico-credito/` keeps the exact pair across
+`/environments/~dev/services/~nebula-worker/` keeps the exact pair across
 navigation, reloads, history and bookmarks. An unavailable explicit pair yields
 an error, with links to available environments.
 
@@ -181,11 +182,12 @@ an error, with links to available environments.
 
 `ASYNQMON_REDIS_CONNECTIONS` or `--redis-connections` still accepts a flat JSON
 map of connection names to Redis settings or comma-separated `name=address`
-pairs. The compact form splits on commas and the first equals sign in each pair,
+pairs. Flat JSON still accepts standalone address and URL strings. The compact
+form splits on commas and the first equals sign in each pair,
 and trims surrounding whitespace. Use flat JSON for names with delimiters or
 spaces at the edges. Asynqmon rejects setting both the grouped and flat options
-so that objects such as `{"dev":{"addr":"127.0.0.1:16379"}}` have an explicit meaning
-based on the option used. Single-Redis flags and unscoped URLs remain supported.
+because each option defines a different structure. Single-Redis flags and
+unscoped URLs remain supported.
 Existing scoped links in flat mode still resolve, including percent-escaped
 links when the original path reaches Asynqmon.
 
@@ -193,7 +195,7 @@ links when the original path reaches Asynqmon.
 
 For grouped configuration, send `X-Asynqmon-Redis-Selection` with the
 percent-encoded environment and service separated by a literal slash. Encode the
-two names separately. For example, `dev/autosservico-credito` selects the pair in
+two names separately. For example, `dev/nebula-worker` selects the pair in
 the example. `GET /api/connections` lists each service with `environment` and
 `name` and returns the default pair in `default_selection`.
 
