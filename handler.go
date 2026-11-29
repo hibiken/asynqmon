@@ -4,7 +4,9 @@ import (
 	"embed"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gorilla/mux"
 	"github.com/hibiken/asynq"
@@ -50,12 +52,26 @@ type Options struct {
 
 // HTTPHandler is a http.Handler for asynqmon application.
 type HTTPHandler struct {
-	router   *mux.Router
-	registry *connectionRegistry
-	rootPath string // the value should not have the trailing slash
+	router               *mux.Router
+	registry             *connectionRegistry
+	rootPath             string // the value should not have the trailing slash
+	assets               *uiAssetsHandler
+	environmentURLPrefix string
 }
 
 func (h *HTTPHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Old environment links can contain escaped slashes and dot segments.
+	// Serve the SPA before the router cleans the decoded path.
+	if strings.HasPrefix(r.URL.EscapedPath(), h.environmentURLPrefix) {
+		if !utf8.ValidString(r.URL.Path) {
+			http.Error(w, "invalid environment URL", http.StatusBadRequest)
+			return
+		}
+		if err := h.assets.renderIndexFile(w); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
 	h.router.ServeHTTP(w, r)
 }
 
@@ -86,10 +102,22 @@ func New(opts Options) *HTTPHandler {
 		panic("asynqmon.New: RedisConnOpt or RedisConnections is required")
 	}
 
+	assets := &uiAssetsHandler{
+		rootPath:       opts.RootPath,
+		contents:       staticContents,
+		staticDirPath:  "ui/build",
+		indexFileName:  "index.html",
+		prometheusAddr: opts.PrometheusAddress,
+		readOnly:       opts.ReadOnly,
+	}
+	router := muxRouter(opts, reg)
+	router.NotFoundHandler = assets
 	return &HTTPHandler{
-		router:   muxRouter(opts, reg),
-		registry: reg,
-		rootPath: opts.RootPath,
+		router:               router,
+		registry:             reg,
+		rootPath:             opts.RootPath,
+		assets:               assets,
+		environmentURLPrefix: (&url.URL{Path: opts.RootPath + "/environments/~"}).EscapedPath(),
 	}
 }
 
@@ -224,16 +252,6 @@ func muxRouter(opts Options, reg *connectionRegistry) *mux.Router {
 	// Restrict APIs when running in read-only mode.
 	if opts.ReadOnly {
 		api.Use(restrictToReadOnly)
-	}
-
-	// Everything else, route to uiAssetsHandler.
-	router.NotFoundHandler = &uiAssetsHandler{
-		rootPath:       opts.RootPath,
-		contents:       staticContents,
-		staticDirPath:  "ui/build",
-		indexFileName:  "index.html",
-		prometheusAddr: opts.PrometheusAddress,
-		readOnly:       opts.ReadOnly,
 	}
 
 	return router

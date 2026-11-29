@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 )
 
@@ -43,7 +44,7 @@ func TestEnvironmentRoutes(t *testing.T) {
 	}
 
 	rec = request("/api/queues", "removed")
-	if rec.Code != http.StatusBadRequest || rec.Header().Get("Vary") != connectionHeader {
+	if rec.Code != http.StatusBadRequest || rec.Header().Get("Vary") != connectionHeader+", "+encodedConnectionHeader {
 		t.Fatalf("unknown environment returned %d with headers %v", rec.Code, rec.Header())
 	}
 
@@ -52,8 +53,73 @@ func TestEnvironmentRoutes(t *testing.T) {
 		t.Fatalf("shared metrics in multi-Redis mode returned %d", rec.Code)
 	}
 
-	rec = request("/environments/~Prod/redis", "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("environment page returned %d", rec.Code)
+	for _, path := range []string{
+		"/environments/~Prod/redis",
+		"/environments/~a%2F..%2F..%2F..%2F/redis",
+	} {
+		rec = request(path, "")
+		if rec.Code != http.StatusOK || rec.Header().Get("Location") != "" {
+			t.Fatalf("environment page %q returned %d with headers %v", path, rec.Code, rec.Header())
+		}
+	}
+	rec = request("/environments/~%FF/redis", "")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid UTF-8 environment path returned %d", rec.Code)
+	}
+}
+
+func TestConnectionSelectors(t *testing.T) {
+	reg := newConnectionRegistry()
+	defer reg.Close()
+	const spaced = " café "
+	const unicode = "負荷 🚀/../%,=+?#"
+	for _, name := range []string{"legacy%20", spaced, unicode, " ", "legacy "} {
+		if err := reg.Add(RedisConnection{Name: name, Addr: "127.0.0.1:16379"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	h := connectionMiddleware(reg, "/api/connections")(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(getConn(r).name))
+		},
+	))
+	for _, tc := range []struct {
+		label   string
+		headers http.Header
+		name    string
+	}{
+		{label: "omitted selects default", name: "legacy%20"},
+		{label: "legacy percent is literal", headers: http.Header{connectionHeader: {"legacy%20"}}, name: "legacy%20"},
+		{label: "encoded whitespace and accent", headers: http.Header{encodedConnectionHeader: {url.PathEscape(spaced)}}, name: spaced},
+		{label: "encoded unicode and delimiters", headers: http.Header{encodedConnectionHeader: {url.PathEscape(unicode)}}, name: unicode},
+		{label: "encoded whitespace only", headers: http.Header{encodedConnectionHeader: {"%20"}}, name: " "},
+		{label: "encoded escape differs from literal", headers: http.Header{encodedConnectionHeader: {"legacy%20"}}, name: "legacy "},
+		{label: "empty legacy selector", headers: http.Header{connectionHeader: {""}}},
+		{label: "empty encoded selector", headers: http.Header{encodedConnectionHeader: {""}}},
+		{label: "invalid escape", headers: http.Header{encodedConnectionHeader: {"%xy"}}},
+		{label: "invalid UTF-8", headers: http.Header{encodedConnectionHeader: {"%FF"}}},
+		{label: "unknown encoded name", headers: http.Header{encodedConnectionHeader: {"none"}}},
+		{label: "repeated selector", headers: http.Header{encodedConnectionHeader: {"%20", "none"}}},
+		{label: "combined selector", headers: http.Header{encodedConnectionHeader: {"%20,%20"}}},
+		{label: "both selectors", headers: http.Header{connectionHeader: {"legacy%20"}, encodedConnectionHeader: {"%20"}}},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/queues", nil)
+			for name, values := range tc.headers {
+				for _, value := range values {
+					req.Header.Add(name, value)
+				}
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if tc.name == "" {
+				if rec.Code != http.StatusBadRequest {
+					t.Fatalf("invalid selector returned %d", rec.Code)
+				}
+			} else if rec.Code != http.StatusOK || rec.Body.String() != tc.name {
+				t.Fatalf("got status %d and name %q, want %q", rec.Code, rec.Body.String(), tc.name)
+			}
+		})
 	}
 }

@@ -16,6 +16,9 @@ const useStyles = makeStyles((theme) => ({
     textTransform: "none",
     whiteSpace: "nowrap",
   },
+  name: {
+    whiteSpace: "pre",
+  },
   current: {
     fontWeight: theme.typography.fontWeightBold,
     backgroundColor: theme.palette.action.selected,
@@ -29,10 +32,13 @@ interface Props {
 
 export default function ConnectionSelector({ connections, selected }: Props) {
   const classes = useStyles();
+  const label = (name: string) => (
+    <bdi className={classes.name}>{name.trim() ? name : JSON.stringify(name)}</bdi>
+  );
   if (connections.length <= 1 && selected) {
     return selected === "default" ? null : (
       <div className={classes.root}>
-        <Chip size="small" label={selected} />
+        <Chip size="small" label={label(selected)} />
       </div>
     );
   }
@@ -54,7 +60,7 @@ export default function ConnectionSelector({ connections, selected }: Props) {
                 : classes.link
             }
           >
-            {name}
+            {label(name)}
           </Button>
         ))}
       </ButtonGroup>

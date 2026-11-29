@@ -173,10 +173,9 @@ func main() {
 
 	c := cors.New(cors.Options{
 		AllowedMethods: []string{"GET", "POST", "DELETE"},
-		AllowedHeaders: []string{"Content-Type", "X-Asynqmon-Connection"},
+		AllowedHeaders: []string{"Content-Type", "X-Asynqmon-Connection", "X-Asynqmon-Connection-Encoded"},
 	})
-	mux := http.NewServeMux()
-	mux.Handle("/", c.Handler(h))
+	handler := c.Handler(h)
 	if cfg.EnableMetricsExporter {
 		// Using NewPedanticRegistry here to test the implementation of Collectors and Metrics.
 		reg := prometheus.NewPedanticRegistry()
@@ -189,11 +188,19 @@ func main() {
 			prometheus.NewProcessCollector(prometheus.ProcessCollectorOpts{}),
 			prometheus.NewGoCollector(),
 		)
-		mux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
+		exporter := promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+		app := handler
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/metrics" {
+				exporter.ServeHTTP(w, r)
+				return
+			}
+			app.ServeHTTP(w, r)
+		})
 	}
 
 	srv := &http.Server{
-		Handler:      mux,
+		Handler:      handler,
 		Addr:         fmt.Sprintf(":%d", cfg.Port),
 		WriteTimeout: 10 * time.Second,
 		ReadTimeout:  10 * time.Second,

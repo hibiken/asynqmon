@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // RedisConnectionConfig holds settings for one named Redis endpoint
@@ -61,6 +62,9 @@ func ParseRedisConnectionsConfig(raw string) (RedisConnectionsConfig, error) {
 	if raw == "" {
 		return nil, nil
 	}
+	if !utf8.ValidString(raw) {
+		return nil, fmt.Errorf("redis connections config must be valid UTF-8")
+	}
 
 	if strings.HasPrefix(raw, "{") {
 		var m RedisConnectionsConfig
@@ -68,7 +72,7 @@ func ParseRedisConnectionsConfig(raw string) (RedisConnectionsConfig, error) {
 			return nil, fmt.Errorf("parse JSON map: %w", err)
 		}
 		for name, cfg := range m {
-			if strings.TrimSpace(name) == "" {
+			if name == "" {
 				return nil, fmt.Errorf("connection entries need non-empty name")
 			}
 			if cfg.Addr == "" {

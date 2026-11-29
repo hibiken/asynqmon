@@ -4,7 +4,7 @@ import {
   RedisConnection,
   setSelectedConnectionName,
 } from "../api";
-import { environmentPathSegment } from "../paths";
+import { environmentNameFromPath } from "../paths";
 import { toErrorString } from "../utils";
 
 export const LIST_CONNECTIONS_BEGIN = "LIST_CONNECTIONS_BEGIN";
@@ -37,12 +37,9 @@ export function listConnectionsAsync() {
     dispatch({ type: LIST_CONNECTIONS_BEGIN });
     try {
       const resp = await listConnections();
-      const segment = environmentPathSegment();
-      const selected = resp.connections.find(({ name }) =>
-        segment === undefined
-          ? name === resp.default
-          : encodeURIComponent(name) === segment
-      );
+      const requestedName = environmentNameFromPath();
+      const destination = requestedName === undefined ? resp.default : requestedName;
+      const selected = resp.connections.find(({ name }) => name === destination);
       if (selected) {
         setSelectedConnectionName(selected.name);
       }

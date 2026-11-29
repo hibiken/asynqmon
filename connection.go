@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/gorilla/mux"
 	"github.com/hibiken/asynq"
@@ -13,6 +15,7 @@ import (
 )
 
 const connectionHeader = "X-Asynqmon-Connection"
+const encodedConnectionHeader = "X-Asynqmon-Connection-Encoded"
 
 type contextKey int
 
@@ -95,6 +98,9 @@ func (r *connectionRegistry) List() []RedisConnection {
 func (r *connectionRegistry) Add(c RedisConnection) error {
 	if c.Name == "" {
 		return fmt.Errorf("connection name is required")
+	}
+	if !utf8.ValidString(c.Name) {
+		return fmt.Errorf("connection name must be valid UTF-8")
 	}
 
 	opt := c.ConnOpt
@@ -237,12 +243,16 @@ func connectionMiddleware(reg *connectionRegistry, listPath string) mux.Middlewa
 				next.ServeHTTP(w, r)
 				return
 			}
-			w.Header().Add("Vary", connectionHeader)
+			w.Header().Add("Vary", connectionHeader+", "+encodedConnectionHeader)
 			if reg.Len() == 0 {
 				http.Error(w, "no redis connections configured; set ASYNQMON_REDIS_CONNECTIONS", http.StatusServiceUnavailable)
 				return
 			}
-			name := r.Header.Get(connectionHeader)
+			name, err := requestedConnectionName(r.Header)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
 			if name == "" {
 				name = reg.DefaultName()
 			}
@@ -254,6 +264,29 @@ func connectionMiddleware(reg *connectionRegistry, listPath string) mux.Middlewa
 			next.ServeHTTP(w, r.WithContext(withConn(r.Context(), c)))
 		})
 	}
+}
+
+func requestedConnectionName(headers http.Header) (string, error) {
+	plain := headers.Values(connectionHeader)
+	encoded := headers.Values(encodedConnectionHeader)
+	if len(plain)+len(encoded) > 1 {
+		return "", fmt.Errorf("multiple redis connection selectors")
+	}
+	if len(encoded) == 1 {
+		name, err := url.PathUnescape(encoded[0])
+		// A raw comma can be a combined duplicate header. Names use %2C.
+		if err != nil || name == "" || !utf8.ValidString(name) || strings.ContainsAny(encoded[0], ", \t") {
+			return "", fmt.Errorf("invalid encoded redis connection name")
+		}
+		return name, nil
+	}
+	if len(plain) == 1 {
+		if plain[0] == "" {
+			return "", fmt.Errorf("empty redis connection name")
+		}
+		return plain[0], nil
+	}
+	return "", nil
 }
 
 func adaptInspector(makeHandler func(*asynq.Inspector) http.HandlerFunc) http.HandlerFunc {

@@ -42,9 +42,9 @@ func TestRedisConnectionConfigUnmarshalJSON(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "empty string",
-			raw:     `""`,
-			want:    RedisConnectionConfig{Addr: ""},
+			name: "empty string",
+			raw:  `""`,
+			want: RedisConnectionConfig{Addr: ""},
 		},
 		{
 			name:    "invalid json",
@@ -105,6 +105,15 @@ func TestParseRedisConnectionsConfig(t *testing.T) {
 			},
 		},
 		{
+			name: "json names preserve whitespace, unicode and delimiters",
+			raw:  `{" Equipe São Paulo ":"127.0.0.1:16379","負荷 🚀/../%,=+?#":"127.0.0.1:16380"," ":"127.0.0.1:16381"}`,
+			want: RedisConnectionsConfig{
+				" Equipe São Paulo ": {Addr: "127.0.0.1:16379"},
+				"負荷 🚀/../%,=+?#":     {Addr: "127.0.0.1:16380"},
+				" ":                  {Addr: "127.0.0.1:16381"},
+			},
+		},
+		{
 			name: "pairs with url password",
 			raw:  "redis-a=redis-a:6379,redis-b=redis://:secret@redis-b:6379/0",
 			want: RedisConnectionsConfig{
@@ -124,6 +133,7 @@ func TestParseRedisConnectionsConfig(t *testing.T) {
 		{name: "empty json addr", raw: `{"redis-a":""}`, wantErr: true},
 		{name: "object missing addr", raw: `{"redis-a":{"password":"x"}}`, wantErr: true},
 		{name: "invalid json", raw: `{not-json`, wantErr: true},
+		{name: "empty name in JSON", raw: `{"":"host:6379"}`, wantErr: true},
 		{name: "empty name in pairs", raw: "=host:6379", wantErr: true},
 		{name: "empty addr in pairs", raw: "redis-a=", wantErr: true},
 	}

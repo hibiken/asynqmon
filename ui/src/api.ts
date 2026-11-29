@@ -9,12 +9,12 @@ const getBaseUrl = () =>
     ? `${window.ROOT_PATH}/api`
     : `http://localhost:8080${window.ROOT_PATH}/api`;
 
-const CONNECTION_HEADER = "X-Asynqmon-Connection";
+const CONNECTION_HEADER = "X-Asynqmon-Connection-Encoded";
 
 const axios = axiosClient.create();
 
 export function setSelectedConnectionName(name: string) {
-  axios.defaults.headers.common[CONNECTION_HEADER] = name;
+  axios.defaults.headers.common[CONNECTION_HEADER] = encodeURIComponent(name);
 }
 
 export interface RedisConnection {

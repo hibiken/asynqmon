@@ -162,9 +162,29 @@ Open http://localhost:8080. Both names refer to local instances in this example.
 The Compose file pins the official Redis image to `redis:7.4.8-alpine`, keeping
 the Redis 7 Alpine family used in the fork's previous local setup.
 
-The same server setting accepts Redis URLs and JSON objects with `addr`,
-`password` and `db`. To use the comma-separated format, pass
-`--redis-connections='Dev=127.0.0.1:16379,Prod=127.0.0.1:16380'`.
+Environment names are case-sensitive. Use a JSON object for any non-empty
+Unicode name, including names with commas, equals signs, slashes, or leading
+and trailing spaces. Quote object keys as JSON strings. The same server
+setting accepts Redis URLs and JSON objects with `addr`, `password` and `db`.
+
+```sh
+ASYNQMON_REDIS_CONNECTIONS='{" Equipe São Paulo ":"127.0.0.1:16379","負荷 🚀/../%,=+?#":"127.0.0.1:16380"}' go run ./cmd/asynqmon
+```
+
+The compact `--redis-connections='Dev=127.0.0.1:16379,Prod=127.0.0.1:16380'`
+format splits on commas and the first equals sign in each pair, and trims
+whitespace around names and values.
+
+API clients can send the UTF-8 percent-encoded name in
+`X-Asynqmon-Connection-Encoded`. The existing `X-Asynqmon-Connection` header
+still accepts a literal name when it fits in an HTTP header without changes.
+Send at most one selector. With both headers omitted, the API uses the default
+connection. An empty or unknown explicit selector returns a bad request.
+
+Earlier environment links with percent-escaped names still resolve when the
+original path reaches Asynqmon. Opening one and following an internal link
+uses the current URL format.
+
 Supply real endpoints and authentication through the server's private configuration.
 The Prometheus metrics view is available in single-Redis mode because the
 configured Prometheus source is shared and its queries have no environment filter.
