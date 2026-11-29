@@ -4,10 +4,6 @@ import {
   GET_REDIS_INFO_SUCCESS,
   RedisInfoActionTypes,
 } from "../actions/redisInfoActions";
-import {
-  CONNECTION_SWITCHED,
-  ConnectionsActionTypes,
-} from "../actions/connectionsActions";
 import { QueueLocation, RedisInfo } from "../api";
 
 interface RedisInfoState {
@@ -34,12 +30,9 @@ const initialState: RedisInfoState = {
 
 export default function redisInfoReducer(
   state = initialState,
-  action: RedisInfoActionTypes | ConnectionsActionTypes
+  action: RedisInfoActionTypes
 ): RedisInfoState {
   switch (action.type) {
-    case CONNECTION_SWITCHED:
-      return { ...initialState, loading: true };
-
     case GET_REDIS_INFO_BEGIN:
       return {
         ...state,

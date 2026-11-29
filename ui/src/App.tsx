@@ -15,6 +15,7 @@ import SnackbarContent from "@material-ui/core/SnackbarContent";
 import IconButton from "@material-ui/core/IconButton";
 import Slide from "@material-ui/core/Slide";
 import { TransitionProps } from "@material-ui/core/transitions";
+import Typography from "@material-ui/core/Typography";
 import MenuIcon from "@material-ui/icons/Menu";
 import BarChartIcon from "@material-ui/icons/BarChart";
 import LayersIcon from "@material-ui/icons/Layers";
@@ -28,6 +29,7 @@ import { AppState } from "./store";
 import { paths as getPaths } from "./paths";
 import { isDarkTheme, useTheme } from "./theme";
 import { closeSnackbar } from "./actions/snackbarActions";
+import { listConnectionsAsync } from "./actions/connectionsActions";
 import { toggleDrawer } from "./actions/settingsActions";
 import ListItemLink from "./components/ListItemLink";
 import ConnectionSelector from "./components/ConnectionSelector";
@@ -55,6 +57,11 @@ const useStyles = (theme: Theme) =>
     },
     toolbar: {
       paddingRight: 24, // keep right padding when drawer closed
+    },
+    logo: {
+      width: 200,
+      maxWidth: "45%",
+      flexShrink: 0,
     },
     toolbarIcon: {
       display: "flex",
@@ -115,6 +122,9 @@ const useStyles = (theme: Theme) =>
       overflow: "hidden",
       background: theme.palette.background.paper,
     },
+    connectionStatus: {
+      padding: theme.spacing(3),
+    },
     contentWrapper: {
       height: "100%",
       display: "flex",
@@ -136,6 +146,7 @@ const useStyles = (theme: Theme) =>
 function mapStateToProps(state: AppState) {
   return {
     snackbar: state.snackbar,
+    connections: state.connections,
     themePreference: state.settings.themePreference,
     isDrawerOpen: state.settings.isDrawerOpen,
   };
@@ -143,6 +154,7 @@ function mapStateToProps(state: AppState) {
 
 const mapDispatchToProps = {
   closeSnackbar,
+  listConnectionsAsync,
   toggleDrawer,
 };
 
@@ -156,6 +168,14 @@ function App(props: ConnectedProps<typeof connector>) {
   const theme = useTheme(props.themePreference);
   const classes = useStyles(theme)();
   const paths = getPaths();
+  const routePaths = getPaths(true);
+  const { listConnectionsAsync, connections } = props;
+  const showMetrics =
+    window.PROMETHEUS_SERVER_ADDRESS && connections.connections.length === 1;
+
+  React.useEffect(() => {
+    listConnectionsAsync();
+  }, [listConnectionsAsync]);
   return (
     <ThemeProvider theme={theme}>
       <Router>
@@ -176,11 +196,14 @@ function App(props: ConnectedProps<typeof connector>) {
                 <MenuIcon />
               </IconButton>
               {isDarkTheme(theme) ? (
-                <LogoDarkTheme width={200} height={48} />
+                <LogoDarkTheme className={classes.logo} height={48} />
               ) : (
-                <Logo width={200} height={48} />
+                <Logo className={classes.logo} height={48} />
               )}
-              <ConnectionSelector />
+              <ConnectionSelector
+                connections={connections.connections}
+                selected={connections.selected}
+              />
             </Toolbar>
           </AppBar>
           <div className={classes.mainContainer}>
@@ -243,7 +266,7 @@ function App(props: ConnectedProps<typeof connector>) {
                       primary="Redis"
                       icon={<LayersIcon />}
                     />
-                    {window.PROMETHEUS_SERVER_ADDRESS && (
+                    {showMetrics && (
                       <ListItemLink
                         to={paths.QUEUE_METRICS}
                         primary="Metrics"
@@ -275,35 +298,49 @@ function App(props: ConnectedProps<typeof connector>) {
             </Drawer>
             <main className={classes.content}>
               <div className={classes.contentWrapper}>
-                <Switch>
-                  <Route exact path={paths.TASK_DETAILS}>
-                    <TaskDetailsView />
-                  </Route>
-                  <Route exact path={paths.QUEUE_DETAILS}>
-                    <TasksView />
-                  </Route>
-                  <Route exact path={paths.SCHEDULERS}>
-                    <SchedulersView />
-                  </Route>
-                  <Route exact path={paths.SERVERS}>
-                    <ServersView />
-                  </Route>
-                  <Route exact path={paths.REDIS}>
-                    <RedisInfoView />
-                  </Route>
-                  <Route exact path={paths.SETTINGS}>
-                    <SettingsView />
-                  </Route>
-                  <Route exact path={paths.HOME}>
-                    <DashboardView />
-                  </Route>
-                  <Route exact path={paths.QUEUE_METRICS}>
-                    <MetricsView />
-                  </Route>
-                  <Route path="*">
-                    <PageNotFoundView />
-                  </Route>
-                </Switch>
+                {connections.loading || !connections.selected ? (
+                  <Typography
+                    className={classes.connectionStatus}
+                    role={connections.error ? "alert" : "status"}
+                    color={connections.error ? "error" : "textSecondary"}
+                  >
+                    {connections.loading
+                      ? "Loading Redis environments…"
+                      : connections.error}
+                  </Typography>
+                ) : (
+                  <Switch>
+                    <Route exact path={routePaths.TASK_DETAILS}>
+                      <TaskDetailsView />
+                    </Route>
+                    <Route exact path={routePaths.QUEUE_DETAILS}>
+                      <TasksView />
+                    </Route>
+                    <Route exact path={routePaths.SCHEDULERS}>
+                      <SchedulersView />
+                    </Route>
+                    <Route exact path={routePaths.SERVERS}>
+                      <ServersView />
+                    </Route>
+                    <Route exact path={routePaths.REDIS}>
+                      <RedisInfoView />
+                    </Route>
+                    <Route exact path={routePaths.SETTINGS}>
+                      <SettingsView />
+                    </Route>
+                    <Route exact path={routePaths.HOME}>
+                      <DashboardView />
+                    </Route>
+                    {showMetrics && (
+                      <Route exact path={routePaths.QUEUE_METRICS}>
+                        <MetricsView />
+                      </Route>
+                    )}
+                    <Route path="*">
+                      <PageNotFoundView />
+                    </Route>
+                  </Switch>
+                )}
               </div>
             </main>
           </div>

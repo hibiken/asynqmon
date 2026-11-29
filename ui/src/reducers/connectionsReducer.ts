@@ -3,7 +3,6 @@ import {
   LIST_CONNECTIONS_BEGIN,
   LIST_CONNECTIONS_ERROR,
   LIST_CONNECTIONS_SUCCESS,
-  SELECT_CONNECTION,
 } from "../actions/connectionsActions";
 import { RedisConnection } from "../api";
 
@@ -15,7 +14,7 @@ export interface ConnectionsState {
 }
 
 export const initialState: ConnectionsState = {
-  loading: false,
+  loading: true,
   error: "",
   connections: [],
   selected: "",
@@ -29,29 +28,16 @@ function connectionsReducer(
     case LIST_CONNECTIONS_BEGIN:
       return { ...state, loading: true, error: "" };
 
-    case LIST_CONNECTIONS_SUCCESS: {
-      const names = action.connections.map((c) => c.name);
-      let selected = state.selected;
-      if (!selected || !names.includes(selected)) {
-        selected =
-          (action.defaultName && names.includes(action.defaultName)
-            ? action.defaultName
-            : names[0]) || "";
-      }
+    case LIST_CONNECTIONS_SUCCESS:
       return {
-        ...state,
         loading: false,
         connections: action.connections,
-        selected,
-        error: "",
+        selected: action.selected,
+        error: action.error,
       };
-    }
 
     case LIST_CONNECTIONS_ERROR:
       return { ...state, loading: false, error: action.error };
-
-    case SELECT_CONNECTION:
-      return { ...state, selected: action.name };
 
     default:
       return state;

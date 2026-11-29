@@ -1,4 +1,4 @@
-import axios from "axios";
+import axiosClient from "axios";
 import queryString from "query-string";
 
 // In production build, API server is on listening on the same port as
@@ -11,21 +11,11 @@ const getBaseUrl = () =>
 
 const CONNECTION_HEADER = "X-Asynqmon-Connection";
 
-let selectedConnectionName = "";
+const axios = axiosClient.create();
 
 export function setSelectedConnectionName(name: string) {
-  selectedConnectionName = name;
+  axios.defaults.headers.common[CONNECTION_HEADER] = name;
 }
-
-axios.interceptors.request.use((config) => {
-  if (selectedConnectionName) {
-    config.headers = {
-      ...config.headers,
-      [CONNECTION_HEADER]: selectedConnectionName,
-    };
-  }
-  return config;
-});
 
 export interface RedisConnection {
   name: string;
@@ -1116,10 +1106,7 @@ export async function getRedisInfo(): Promise<RedisInfoResponse> {
 }
 
 export async function listConnections(): Promise<ListConnectionsResponse> {
-  const resp = await axios({
-    method: "get",
-    url: `${getBaseUrl()}/connections`,
-  });
+  const resp = await axiosClient.get(`${getBaseUrl()}/connections`);
   return resp.data;
 }
 

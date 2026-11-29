@@ -141,48 +141,33 @@ Example:
 $ ./asynqmon --redis-cluster-nodes=localhost:7000,localhost:7001,localhost:7002,localhost:7003,localhost:7004,localhost:7006
 ```
 
-### Multiple Redis connections
+### Redis environments
 
-To monitor several Redis instances from one asynqmon, set `ASYNQMON_REDIS_CONNECTIONS` to a **map** of connection name → connection details.
+Set `ASYNQMON_REDIS_CONNECTIONS` or `--redis-connections` on the server to map
+environment names to Redis instances. The names appear in the header, where the
+active environment is highlighted. Switching environments opens that
+environment's queue overview. Its URL keeps subsequent navigation, reloads and
+bookmarked pages in the same environment. Unscoped URLs open the first
+configured name in alphabetical order when using the CLI. Single-Redis flags
+and URLs continue to work without an environment switcher.
 
-JSON with password / db (recommended when auth is needed):
-
-```sh
-ASYNQMON_REDIS_CONNECTIONS={"redis-a":{"addr":"redis-a:6379","password":"secret","db":0},"redis-b":{"addr":"redis-b:6379","password":"other"}}
-```
-
-JSON with plain addresses (no auth):
-
-```sh
-ASYNQMON_REDIS_CONNECTIONS={"redis-a":"redis-a:6379","redis-b":"redis-b:6379"}
-```
-
-Redis URL values also work (password goes in the URI):
+To try Dev and Prod locally, start two disposable Redis instances and run Asynqmon:
 
 ```sh
-ASYNQMON_REDIS_CONNECTIONS={"prod":"redis://:secret@redis-a:6379/0","staging":"redis://redis-b:6379/0"}
+docker compose up -d
+ASYNQMON_REDIS_CONNECTIONS='{"Dev":"127.0.0.1:16379","Prod":"127.0.0.1:16380"}' go run ./cmd/asynqmon
 ```
 
-Or comma-separated `name=addr|url` pairs:
+Open http://localhost:8080. Both names refer to local instances in this example.
+The Compose file pins the official Redis image to `redis:7.4.8-alpine`, keeping
+the Redis 7 Alpine family used in the fork's previous local setup.
 
-```sh
-ASYNQMON_REDIS_CONNECTIONS=redis-a=redis-a:6379,redis-b=redis://:secret@redis-b:6379/0
-```
-
-Same value works as a flag:
-
-```sh
-$ ./asynqmon --redis-connections='redis-a=127.0.0.1:6379,redis-b=redis://:pass@127.0.0.1:6380/0'
-```
-
-Example `.env`:
-
-```sh
-ASYNQMON_REDIS_CONNECTIONS={"redis-a":{"addr":"redis-a:6379","password":"secret"},"redis-b":{"addr":"redis-b:6379","password":"secret"}}
-PORT=8080
-```
-
-Passwords are never exposed in the Web UI connection list.
+The same server setting accepts Redis URLs and JSON objects with `addr`,
+`password` and `db`. To use the comma-separated format, pass
+`--redis-connections='Dev=127.0.0.1:16379,Prod=127.0.0.1:16380'`.
+Supply real endpoints and authentication through the server's private configuration.
+The Prometheus metrics view is available in single-Redis mode because the
+configured Prometheus source is shared and its queries have no environment filter.
 
 ### Integration with Prometheus
 

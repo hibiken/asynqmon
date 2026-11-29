@@ -1,13 +1,36 @@
-export const paths = () => ({
-  HOME: `${window.ROOT_PATH}/`,
-  SETTINGS: `${window.ROOT_PATH}/settings`,
-  SERVERS: `${window.ROOT_PATH}/servers`,
-  SCHEDULERS: `${window.ROOT_PATH}/schedulers`,
-  QUEUE_DETAILS: `${window.ROOT_PATH}/queues/:qname`,
-  REDIS: `${window.ROOT_PATH}/redis`,
-  TASK_DETAILS: `${window.ROOT_PATH}/queues/:qname/tasks/:taskId`,
-  QUEUE_METRICS: `${window.ROOT_PATH}/q/metrics`,
-});
+const environmentPrefix = () => `${window.ROOT_PATH}/environments/~`;
+
+export function environmentPathSegment(): string | undefined {
+  const pathname = window.location.pathname;
+  const prefix = environmentPrefix();
+  if (pathname.startsWith(prefix)) {
+    return pathname.slice(prefix.length).split("/")[0];
+  }
+}
+
+export function environmentHome(name: string): string {
+  return `${environmentPrefix()}${encodeURIComponent(name)}/`;
+}
+
+export const paths = (matchEnvironment = false) => {
+  const scoped = environmentPathSegment();
+  let root = window.ROOT_PATH;
+  if (scoped !== undefined) {
+    root = matchEnvironment
+      ? `${window.ROOT_PATH}/environments/:environment`
+      : `${environmentPrefix()}${scoped}`;
+  }
+  return {
+    HOME: `${root}/`,
+    SETTINGS: `${root}/settings`,
+    SERVERS: `${root}/servers`,
+    SCHEDULERS: `${root}/schedulers`,
+    QUEUE_DETAILS: `${root}/queues/:qname`,
+    REDIS: `${root}/redis`,
+    TASK_DETAILS: `${root}/queues/:qname/tasks/:taskId`,
+    QUEUE_METRICS: `${root}/q/metrics`,
+  };
+};
 
 /**************************************************************
                         Path Helper functions

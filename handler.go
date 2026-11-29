@@ -121,7 +121,7 @@ func muxRouter(opts Options, reg *connectionRegistry) *mux.Router {
 	}
 
 	api := router.PathPrefix("/api").Subrouter()
-	api.Use(connectionMiddleware(reg))
+	api.Use(connectionMiddleware(reg, opts.RootPath+"/api/connections"))
 
 	// Connection listing (no selected-connection header required).
 	api.HandleFunc("/connections", newListConnectionsHandlerFunc(reg)).Methods("GET")
@@ -214,8 +214,12 @@ func muxRouter(opts Options, reg *connectionRegistry) *mux.Router {
 	// Redis info endpoint.
 	api.HandleFunc("/redis_info", newRedisInfoFromConnHandlerFunc()).Methods("GET")
 
-	// Time series metrics endpoints.
-	api.HandleFunc("/metrics", newGetMetricsHandlerFunc(http.DefaultClient, opts.PrometheusAddress)).Methods("GET")
+	// Prometheus queries use a shared source with no Redis environment filter.
+	if reg.Len() == 1 {
+		api.HandleFunc("/metrics", newGetMetricsHandlerFunc(http.DefaultClient, opts.PrometheusAddress)).Methods("GET")
+	} else {
+		api.HandleFunc("/metrics", http.NotFound).Methods("GET")
+	}
 
 	// Restrict APIs when running in read-only mode.
 	if opts.ReadOnly {

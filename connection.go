@@ -230,14 +230,14 @@ func withConn(ctx context.Context, c *connBundle) context.Context {
 	return context.WithValue(ctx, connContextKey, c)
 }
 
-func connectionMiddleware(reg *connectionRegistry) mux.MiddlewareFunc {
+func connectionMiddleware(reg *connectionRegistry, listPath string) mux.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			path := r.URL.Path
-			if isConnectionsPath(path) {
+			if r.URL.Path == listPath {
 				next.ServeHTTP(w, r)
 				return
 			}
+			w.Header().Add("Vary", connectionHeader)
 			if reg.Len() == 0 {
 				http.Error(w, "no redis connections configured; set ASYNQMON_REDIS_CONNECTIONS", http.StatusServiceUnavailable)
 				return
@@ -254,22 +254,6 @@ func connectionMiddleware(reg *connectionRegistry) mux.MiddlewareFunc {
 			next.ServeHTTP(w, r.WithContext(withConn(r.Context(), c)))
 		})
 	}
-}
-
-func isConnectionsPath(path string) bool {
-	const marker = "/api/connections"
-	idx := -1
-	for i := 0; i+len(marker) <= len(path); i++ {
-		if path[i:i+len(marker)] == marker {
-			idx = i
-			break
-		}
-	}
-	if idx < 0 {
-		return false
-	}
-	rest := path[idx+len(marker):]
-	return rest == "" || rest[0] == '/'
 }
 
 func adaptInspector(makeHandler func(*asynq.Inspector) http.HandlerFunc) http.HandlerFunc {

@@ -4,13 +4,12 @@ import {
   RedisConnection,
   setSelectedConnectionName,
 } from "../api";
+import { environmentPathSegment } from "../paths";
 import { toErrorString } from "../utils";
 
 export const LIST_CONNECTIONS_BEGIN = "LIST_CONNECTIONS_BEGIN";
 export const LIST_CONNECTIONS_SUCCESS = "LIST_CONNECTIONS_SUCCESS";
 export const LIST_CONNECTIONS_ERROR = "LIST_CONNECTIONS_ERROR";
-export const SELECT_CONNECTION = "SELECT_CONNECTION";
-export const CONNECTION_SWITCHED = "CONNECTION_SWITCHED";
 
 interface ListConnectionsBeginAction {
   type: typeof LIST_CONNECTIONS_BEGIN;
@@ -19,7 +18,8 @@ interface ListConnectionsBeginAction {
 interface ListConnectionsSuccessAction {
   type: typeof LIST_CONNECTIONS_SUCCESS;
   connections: RedisConnection[];
-  defaultName: string;
+  selected: string;
+  error: string;
 }
 
 interface ListConnectionsErrorAction {
@@ -27,31 +27,30 @@ interface ListConnectionsErrorAction {
   error: string;
 }
 
-interface SelectConnectionAction {
-  type: typeof SELECT_CONNECTION;
-  name: string;
-}
-
-interface ConnectionSwitchedAction {
-  type: typeof CONNECTION_SWITCHED;
-}
-
 export type ConnectionsActionTypes =
   | ListConnectionsBeginAction
   | ListConnectionsSuccessAction
-  | ListConnectionsErrorAction
-  | SelectConnectionAction
-  | ConnectionSwitchedAction;
+  | ListConnectionsErrorAction;
 
 export function listConnectionsAsync() {
   return async (dispatch: Dispatch) => {
     dispatch({ type: LIST_CONNECTIONS_BEGIN });
     try {
       const resp = await listConnections();
+      const segment = environmentPathSegment();
+      const selected = resp.connections.find(({ name }) =>
+        segment === undefined
+          ? name === resp.default
+          : encodeURIComponent(name) === segment
+      );
+      if (selected) {
+        setSelectedConnectionName(selected.name);
+      }
       dispatch({
         type: LIST_CONNECTIONS_SUCCESS,
-        connections: resp.connections || [],
-        defaultName: resp.default || "",
+        connections: resp.connections,
+        selected: selected?.name || "",
+        error: selected ? "" : "This Redis environment is unavailable.",
       });
     } catch (error) {
       dispatch({
@@ -59,13 +58,5 @@ export function listConnectionsAsync() {
         error: toErrorString(error),
       });
     }
-  };
-}
-
-export function selectConnection(name: string) {
-  return (dispatch: Dispatch) => {
-    setSelectedConnectionName(name);
-    dispatch({ type: SELECT_CONNECTION, name });
-    dispatch({ type: CONNECTION_SWITCHED });
   };
 }

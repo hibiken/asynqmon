@@ -8,23 +8,16 @@ import parseFlagsUnderWindow from "./parseFlags";
 import * as serviceWorker from "./serviceWorker";
 import { saveState } from "./localStorage";
 import { SettingsState } from "./reducers/settingsReducer";
-import { ConnectionsState } from "./reducers/connectionsReducer";
 
 parseFlagsUnderWindow();
 
 let currentSettings: SettingsState | undefined = undefined;
-let currentConnections: ConnectionsState | undefined = undefined;
 store.subscribe(() => {
   const prevSettings = currentSettings;
-  const prevConnections = currentConnections;
   const state = store.getState();
   currentSettings = state.settings;
-  currentConnections = state.connections;
 
-  if (
-    prevSettings !== currentSettings ||
-    prevConnections !== currentConnections
-  ) {
+  if (prevSettings !== currentSettings) {
     saveState(state);
   }
 });
