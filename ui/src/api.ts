@@ -1,4 +1,4 @@
-import axios from "axios";
+import axiosClient from "axios";
 import queryString from "query-string";
 
 // In production build, API server is on listening on the same port as
@@ -9,32 +9,36 @@ const getBaseUrl = () =>
     ? `${window.ROOT_PATH}/api`
     : `http://localhost:8080${window.ROOT_PATH}/api`;
 
-const CONNECTION_HEADER = "X-Asynqmon-Connection";
+const CONNECTION_HEADER = "X-Asynqmon-Connection-Encoded";
+const REDIS_SELECTION_HEADER = "X-Asynqmon-Redis-Selection";
 
-let selectedConnectionName = "";
+const axios = axiosClient.create();
 
-export function setSelectedConnectionName(name: string) {
-  selectedConnectionName = name;
+export function setSelectedConnection(selection: RedisSelection) {
+  const headers = axios.defaults.headers.common;
+  delete headers[CONNECTION_HEADER];
+  delete headers[REDIS_SELECTION_HEADER];
+  if (selection.environment !== undefined) {
+    headers[REDIS_SELECTION_HEADER] =
+      `${encodeURIComponent(selection.environment)}/${encodeURIComponent(selection.name)}`;
+  } else {
+    headers[CONNECTION_HEADER] = encodeURIComponent(selection.name);
+  }
 }
 
-axios.interceptors.request.use((config) => {
-  if (selectedConnectionName) {
-    config.headers = {
-      ...config.headers,
-      [CONNECTION_HEADER]: selectedConnectionName,
-    };
-  }
-  return config;
-});
-
-export interface RedisConnection {
+export interface RedisSelection {
   name: string;
+  environment?: string;
+}
+
+export interface RedisConnection extends RedisSelection {
   addr: string;
 }
 
 export interface ListConnectionsResponse {
   connections: RedisConnection[];
-  default: string;
+  default?: string;
+  default_selection?: RedisSelection;
 }
 
 export interface ListQueuesResponse {
@@ -1116,10 +1120,7 @@ export async function getRedisInfo(): Promise<RedisInfoResponse> {
 }
 
 export async function listConnections(): Promise<ListConnectionsResponse> {
-  const resp = await axios({
-    method: "get",
-    url: `${getBaseUrl()}/connections`,
-  });
+  const resp = await axiosClient.get(`${getBaseUrl()}/connections`);
   return resp.data;
 }
 

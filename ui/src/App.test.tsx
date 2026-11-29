@@ -30,9 +30,7 @@ test("switches mode and theme independently and persists both", async () => {
       <App />
     </Provider>
   );
-  await screen.findByText("default (localhost:6379)");
-
-  const mode = screen.getByRole("combobox", { name: "Mode" });
+  const mode = await screen.findByRole("combobox", { name: "Mode" });
   const theme = screen.getByRole("combobox", { name: "Theme" });
   expect(mode).toHaveValue("system");
   expect(theme).toHaveValue("asynqmon");

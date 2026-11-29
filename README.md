@@ -101,6 +101,7 @@ _Note_: Use `--redis-url` to specify address, db-number, and password with one f
 | Flag                              | Env                       | Description                                                                                                                  | Default          |
 | --------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `--port`(int)                     | `PORT`                    | port number to use for web ui server                                                                                         | 8080             |
+| `--redis-environments`(string)    | `ASYNQMON_REDIS_ENVIRONMENTS` | grouped JSON map of environment → service → object with required `addr` | "" |
 | `--redis-connections`(string)     | `ASYNQMON_REDIS_CONNECTIONS` | named redis map: JSON `{"a":{"addr":"host:6379","password":"x"}}` or pairs / redis URLs                                  | ""               |
 | `---redis-url`(string)            | `REDIS_URL`               | URL to redis or sentinel server. See [godoc](https://pkg.go.dev/github.com/hibiken/asynq#ParseRedisURI) for supported format | ""               |
 | `--redis-addr`(string)            | `REDIS_ADDR`              | address of redis server to connect to                                                                                        | "127.0.0.1:6379" |
@@ -141,48 +142,72 @@ Example:
 $ ./asynqmon --redis-cluster-nodes=localhost:7000,localhost:7001,localhost:7002,localhost:7003,localhost:7004,localhost:7006
 ```
 
-### Multiple Redis connections
+### Redis environments and services
 
-To monitor several Redis instances from one asynqmon, set `ASYNQMON_REDIS_CONNECTIONS` to a **map** of connection name → connection details.
+Set `ASYNQMON_REDIS_ENVIRONMENTS` or `--redis-environments` to a JSON object
+mapping environment names to service objects. Each service requires a non-empty
+`addr` with an address or Redis URL and accepts optional `password` and `db`.
+An address or URL supplied as a standalone string is rejected.
+Environment and service names are case-sensitive, non-empty Unicode strings.
+Use JSON string keys for names that include spaces, commas, equals signs, or slashes.
 
-JSON with password / db (recommended when auth is needed):
-
-```sh
-ASYNQMON_REDIS_CONNECTIONS={"redis-a":{"addr":"redis-a:6379","password":"secret","db":0},"redis-b":{"addr":"redis-b:6379","password":"other"}}
-```
-
-JSON with plain addresses (no auth):
-
-```sh
-ASYNQMON_REDIS_CONNECTIONS={"redis-a":"redis-a:6379","redis-b":"redis-b:6379"}
-```
-
-Redis URL values also work (password goes in the URI):
+To try the UI with local Redis instances:
 
 ```sh
-ASYNQMON_REDIS_CONNECTIONS={"prod":"redis://:secret@redis-a:6379/0","staging":"redis://redis-b:6379/0"}
+docker compose up -d
+ASYNQMON_REDIS_ENVIRONMENTS='{
+  "dev": {
+    "nebula-worker": {"addr":"127.0.0.1:16379"},
+    "aurora-jobs": {"addr":"redis://127.0.0.1:16379/1"}
+  },
+  "prod": {
+    "nebula-worker": {"addr":"127.0.0.1:16380"}
+  }
+}' go run ./cmd/asynqmon
 ```
 
-Or comma-separated `name=addr|url` pairs:
+Open http://localhost:8080. The Compose file pins the official Redis image to
+`redis:7.4.8-alpine`. Both environment names in the example refer to local Redis
+instances. The service names and endpoints are illustrative.
 
-```sh
-ASYNQMON_REDIS_CONNECTIONS=redis-a=redis-a:6379,redis-b=redis://:secret@redis-b:6379/0
-```
+The header has separate environment and service controls. Switching environments
+keeps the current service when it exists in the destination. Otherwise the UI
+selects the first service by name in that environment. An unscoped page opens the
+first environment and service by name. A scoped URL such as
+`/environments/~dev/services/~nebula-worker/` keeps the exact pair across
+navigation, reloads, history and bookmarks. An unavailable explicit pair yields
+an error, with links to available environments.
 
-Same value works as a flag:
+#### Flat and single-Redis configuration
 
-```sh
-$ ./asynqmon --redis-connections='redis-a=127.0.0.1:6379,redis-b=redis://:pass@127.0.0.1:6380/0'
-```
+`ASYNQMON_REDIS_CONNECTIONS` or `--redis-connections` still accepts a flat JSON
+map of connection names to Redis settings or comma-separated `name=address`
+pairs. Flat JSON still accepts standalone address and URL strings. The compact
+form splits on commas and the first equals sign in each pair,
+and trims surrounding whitespace. Use flat JSON for names with delimiters or
+spaces at the edges. Asynqmon rejects setting both the grouped and flat options
+because each option defines a different structure. Single-Redis flags and
+unscoped URLs remain supported.
+Existing scoped links in flat mode still resolve, including percent-escaped
+links when the original path reaches Asynqmon.
 
-Example `.env`:
+#### API selection
 
-```sh
-ASYNQMON_REDIS_CONNECTIONS={"redis-a":{"addr":"redis-a:6379","password":"secret"},"redis-b":{"addr":"redis-b:6379","password":"secret"}}
-PORT=8080
-```
+For grouped configuration, send `X-Asynqmon-Redis-Selection` with the
+percent-encoded environment and service separated by a literal slash. Encode the
+two names separately. For example, `dev/nebula-worker` selects the pair in
+the example. `GET /api/connections` lists each service with `environment` and
+`name` and returns the default pair in `default_selection`.
 
-Passwords are never exposed in the Web UI connection list.
+Flat mode retains the `connections` and `default` discovery fields and accepts
+either the original `X-Asynqmon-Connection` for names preserved by HTTP or the
+percent-encoded `X-Asynqmon-Connection-Encoded`. Send at most one selector for
+Redis data requests. Omit all selectors to use the configured default. Invalid
+or unknown selectors on those requests return HTTP 400.
+
+Supply real endpoints and authentication through the server's private configuration.
+The Prometheus metrics view is available when a single connection is configured
+because the shared Prometheus queries have no environment filter.
 
 ### Integration with Prometheus
 

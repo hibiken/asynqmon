@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/gorilla/mux"
 	"github.com/hibiken/asynq"
@@ -13,6 +15,18 @@ import (
 )
 
 const connectionHeader = "X-Asynqmon-Connection"
+const encodedConnectionHeader = "X-Asynqmon-Connection-Encoded"
+const redisSelectionHeader = "X-Asynqmon-Redis-Selection"
+
+type connectionKey struct {
+	Environment string `json:"environment,omitempty"`
+	Name        string `json:"name"`
+}
+
+type connectionDescriptor struct {
+	connectionKey
+	Addr string `json:"addr"`
+}
 
 type contextKey int
 
@@ -50,15 +64,14 @@ func (c *connBundle) close() error {
 }
 
 type connectionRegistry struct {
-	mu          sync.RWMutex
-	conns       map[string]*connBundle
-	order       []string
-	defaultName string
+	mu    sync.RWMutex
+	conns map[connectionKey]*connBundle
+	order []connectionKey
 }
 
 func newConnectionRegistry() *connectionRegistry {
 	return &connectionRegistry{
-		conns: make(map[string]*connBundle),
+		conns: make(map[connectionKey]*connBundle),
 	}
 }
 
@@ -68,33 +81,42 @@ func (r *connectionRegistry) Len() int {
 	return len(r.conns)
 }
 
-func (r *connectionRegistry) DefaultName() string {
+func (r *connectionRegistry) Default() connectionKey {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	return r.defaultName
+	if len(r.order) == 0 {
+		return connectionKey{}
+	}
+	return r.order[0]
 }
 
-func (r *connectionRegistry) Get(name string) (*connBundle, bool) {
+func (r *connectionRegistry) Get(key connectionKey) (*connBundle, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	c, ok := r.conns[name]
+	c, ok := r.conns[key]
 	return c, ok
 }
 
-func (r *connectionRegistry) List() []RedisConnection {
+func (r *connectionRegistry) List() []connectionDescriptor {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	out := make([]RedisConnection, 0, len(r.order))
-	for _, name := range r.order {
-		c := r.conns[name]
-		out = append(out, RedisConnection{Name: c.name, Addr: c.addr})
+	out := make([]connectionDescriptor, 0, len(r.order))
+	for _, key := range r.order {
+		out = append(out, connectionDescriptor{connectionKey: key, Addr: r.conns[key].addr})
 	}
 	return out
 }
 
 func (r *connectionRegistry) Add(c RedisConnection) error {
-	if c.Name == "" {
+	return r.add(connectionKey{Name: c.Name}, c)
+}
+
+func (r *connectionRegistry) add(key connectionKey, c RedisConnection) error {
+	if key.Name == "" {
 		return fmt.Errorf("connection name is required")
+	}
+	if !utf8.ValidString(key.Name) || !utf8.ValidString(key.Environment) {
+		return fmt.Errorf("connection name must be valid UTF-8")
 	}
 
 	opt := c.ConnOpt
@@ -135,15 +157,12 @@ func (r *connectionRegistry) Add(c RedisConnection) error {
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, exists := r.conns[c.Name]; exists {
+	if _, exists := r.conns[key]; exists {
 		bundle.close()
-		return fmt.Errorf("connection %q already exists", c.Name)
+		return fmt.Errorf("connection %q already exists in environment %q", key.Name, key.Environment)
 	}
-	r.conns[c.Name] = bundle
-	r.order = append(r.order, c.Name)
-	if r.defaultName == "" {
-		r.defaultName = c.Name
-	}
+	r.conns[key] = bundle
+	r.order = append(r.order, key)
 	return nil
 }
 
@@ -153,24 +172,18 @@ func isRedisURL(s string) bool {
 		strings.HasPrefix(s, "redis-sentinel://")
 }
 
-func (r *connectionRegistry) Remove(name string) error {
+func (r *connectionRegistry) Remove(key connectionKey) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	c, ok := r.conns[name]
+	c, ok := r.conns[key]
 	if !ok {
-		return fmt.Errorf("connection %q not found", name)
+		return fmt.Errorf("connection %q not found in environment %q", key.Name, key.Environment)
 	}
-	delete(r.conns, name)
-	for i, n := range r.order {
-		if n == name {
+	delete(r.conns, key)
+	for i, registered := range r.order {
+		if registered == key {
 			r.order = append(r.order[:i], r.order[i+1:]...)
 			break
-		}
-	}
-	if r.defaultName == name {
-		r.defaultName = ""
-		if len(r.order) > 0 {
-			r.defaultName = r.order[0]
 		}
 	}
 	return c.close()
@@ -185,9 +198,8 @@ func (r *connectionRegistry) Close() error {
 			first = err
 		}
 	}
-	r.conns = make(map[string]*connBundle)
+	r.conns = make(map[connectionKey]*connBundle)
 	r.order = nil
-	r.defaultName = ""
 	return first
 }
 
@@ -230,25 +242,33 @@ func withConn(ctx context.Context, c *connBundle) context.Context {
 	return context.WithValue(ctx, connContextKey, c)
 }
 
-func connectionMiddleware(reg *connectionRegistry) mux.MiddlewareFunc {
+func connectionMiddleware(reg *connectionRegistry, listPath string) mux.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			path := r.URL.Path
-			if isConnectionsPath(path) {
+			if r.URL.Path == listPath {
 				next.ServeHTTP(w, r)
 				return
 			}
+			w.Header().Add("Vary", connectionHeader+", "+encodedConnectionHeader+", "+redisSelectionHeader)
 			if reg.Len() == 0 {
 				http.Error(w, "no redis connections configured; set ASYNQMON_REDIS_CONNECTIONS", http.StatusServiceUnavailable)
 				return
 			}
-			name := r.Header.Get(connectionHeader)
-			if name == "" {
-				name = reg.DefaultName()
+			key, err := requestedConnection(r.Header)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
 			}
-			c, ok := reg.Get(name)
+			if key == (connectionKey{}) {
+				key = reg.Default()
+			}
+			c, ok := reg.Get(key)
 			if !ok {
-				http.Error(w, fmt.Sprintf("unknown redis connection %q", name), http.StatusBadRequest)
+				message := fmt.Sprintf("unknown redis connection %q", key.Name)
+				if key.Environment != "" {
+					message = fmt.Sprintf("unknown redis service %q in environment %q", key.Name, key.Environment)
+				}
+				http.Error(w, message, http.StatusBadRequest)
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(withConn(r.Context(), c)))
@@ -256,20 +276,46 @@ func connectionMiddleware(reg *connectionRegistry) mux.MiddlewareFunc {
 	}
 }
 
-func isConnectionsPath(path string) bool {
-	const marker = "/api/connections"
-	idx := -1
-	for i := 0; i+len(marker) <= len(path); i++ {
-		if path[i:i+len(marker)] == marker {
-			idx = i
-			break
+func requestedConnection(headers http.Header) (connectionKey, error) {
+	plain := headers.Values(connectionHeader)
+	encoded := headers.Values(encodedConnectionHeader)
+	grouped := headers.Values(redisSelectionHeader)
+	if len(plain)+len(encoded)+len(grouped) > 1 {
+		return connectionKey{}, fmt.Errorf("multiple redis connection selectors")
+	}
+	if len(grouped) == 1 {
+		// Each name is URI-encoded independently, so the separator is unambiguous.
+		environment, service, ok := strings.Cut(grouped[0], "/")
+		if !ok || strings.Contains(service, "/") {
+			return connectionKey{}, fmt.Errorf("redis selection must contain an environment and a service")
 		}
+		environment, err := decodeConnectionHeader(environment)
+		if err != nil {
+			return connectionKey{}, err
+		}
+		service, err = decodeConnectionHeader(service)
+		return connectionKey{Environment: environment, Name: service}, err
 	}
-	if idx < 0 {
-		return false
+	if len(encoded) == 1 {
+		name, err := decodeConnectionHeader(encoded[0])
+		return connectionKey{Name: name}, err
 	}
-	rest := path[idx+len(marker):]
-	return rest == "" || rest[0] == '/'
+	if len(plain) == 1 {
+		if plain[0] == "" {
+			return connectionKey{}, fmt.Errorf("empty redis connection name")
+		}
+		return connectionKey{Name: plain[0]}, nil
+	}
+	return connectionKey{}, nil
+}
+
+func decodeConnectionHeader(value string) (string, error) {
+	name, err := url.PathUnescape(value)
+	// A raw comma can be a combined duplicate header. Names use %2C.
+	if err != nil || name == "" || !utf8.ValidString(name) || strings.ContainsAny(value, ", \t") {
+		return "", fmt.Errorf("invalid encoded redis connection selector")
+	}
+	return name, nil
 }
 
 func adaptInspector(makeHandler func(*asynq.Inspector) http.HandlerFunc) http.HandlerFunc {

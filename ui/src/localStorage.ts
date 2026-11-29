@@ -1,8 +1,6 @@
 import { initialState as settingsInitialState } from "./reducers/settingsReducer"
-import { initialState as connectionsInitialState } from "./reducers/connectionsReducer"
 import { normalizeThemeFamily, normalizeThemeMode } from "./theme";
 import { AppState } from "./store";
-import { setSelectedConnectionName } from "./api";
 
 const LOCAL_STORAGE_KEY = "asynqmon:state";
 
@@ -13,10 +11,6 @@ export function loadState(): Partial<AppState> {
       return {};
     }
     const savedState = JSON.parse(serializedState);
-    const selected = savedState.connections?.selected || "";
-    if (selected) {
-      setSelectedConnectionName(selected);
-    }
     const { themePreference, themeMode, themeFamily, ...savedSettings } =
       savedState.settings ?? {};
     // Migrate both the numeric Dark Theme setting and the combined theme selector.
@@ -31,10 +25,6 @@ export function loadState(): Partial<AppState> {
         themeMode: normalizeThemeMode(themeMode ?? legacyMode),
         themeFamily: normalizeThemeFamily(themeFamily ?? legacyFamily),
       },
-      connections: {
-        ...connectionsInitialState,
-        selected,
-      },
     }
   } catch (err) {
     console.log("loadState: could not load state ", err)
@@ -46,7 +36,6 @@ export function saveState(state: AppState) {
   try {
     const serializedState = JSON.stringify({
       settings: state.settings,
-      connections: { selected: state.connections.selected },
     });
     localStorage.setItem(LOCAL_STORAGE_KEY, serializedState);
   } catch (err) {

@@ -2,15 +2,14 @@ import { Dispatch } from "redux";
 import {
   listConnections,
   RedisConnection,
-  setSelectedConnectionName,
+  setSelectedConnection,
 } from "../api";
+import { connectionFromPath, scopeCurrentLocation } from "../paths";
 import { toErrorString } from "../utils";
 
 export const LIST_CONNECTIONS_BEGIN = "LIST_CONNECTIONS_BEGIN";
 export const LIST_CONNECTIONS_SUCCESS = "LIST_CONNECTIONS_SUCCESS";
 export const LIST_CONNECTIONS_ERROR = "LIST_CONNECTIONS_ERROR";
-export const SELECT_CONNECTION = "SELECT_CONNECTION";
-export const CONNECTION_SWITCHED = "CONNECTION_SWITCHED";
 
 interface ListConnectionsBeginAction {
   type: typeof LIST_CONNECTIONS_BEGIN;
@@ -19,7 +18,8 @@ interface ListConnectionsBeginAction {
 interface ListConnectionsSuccessAction {
   type: typeof LIST_CONNECTIONS_SUCCESS;
   connections: RedisConnection[];
-  defaultName: string;
+  selected: RedisConnection | null;
+  error: string;
 }
 
 interface ListConnectionsErrorAction {
@@ -27,31 +27,35 @@ interface ListConnectionsErrorAction {
   error: string;
 }
 
-interface SelectConnectionAction {
-  type: typeof SELECT_CONNECTION;
-  name: string;
-}
-
-interface ConnectionSwitchedAction {
-  type: typeof CONNECTION_SWITCHED;
-}
-
 export type ConnectionsActionTypes =
   | ListConnectionsBeginAction
   | ListConnectionsSuccessAction
-  | ListConnectionsErrorAction
-  | SelectConnectionAction
-  | ConnectionSwitchedAction;
+  | ListConnectionsErrorAction;
 
 export function listConnectionsAsync() {
   return async (dispatch: Dispatch) => {
     dispatch({ type: LIST_CONNECTIONS_BEGIN });
     try {
       const resp = await listConnections();
+      const requested = connectionFromPath();
+      const destination = requested === undefined
+        ? resp.default_selection || (resp.default ? { name: resp.default } : null)
+        : requested;
+      const selected = destination && resp.connections.find(({ name, environment }) =>
+        name === destination.name && environment === destination.environment
+      );
+      if (selected) {
+        if (requested === undefined && selected.environment !== undefined) {
+          window.location.replace(scopeCurrentLocation(selected));
+          return;
+        }
+        setSelectedConnection(selected);
+      }
       dispatch({
         type: LIST_CONNECTIONS_SUCCESS,
-        connections: resp.connections || [],
-        defaultName: resp.default || "",
+        connections: resp.connections,
+        selected: selected || null,
+        error: selected ? "" : "This Redis environment or service is unavailable.",
       });
     } catch (error) {
       dispatch({
@@ -59,13 +63,5 @@ export function listConnectionsAsync() {
         error: toErrorString(error),
       });
     }
-  };
-}
-
-export function selectConnection(name: string) {
-  return (dispatch: Dispatch) => {
-    setSelectedConnectionName(name);
-    dispatch({ type: SELECT_CONNECTION, name });
-    dispatch({ type: CONNECTION_SWITCHED });
   };
 }
