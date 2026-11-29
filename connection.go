@@ -46,11 +46,12 @@ type RedisConnection struct {
 }
 
 type connBundle struct {
-	name      string
-	addr      string
-	inspector *asynq.Inspector
-	client    *asynq.Client
-	redis     redis.UniversalClient
+	name          string
+	addr          string
+	inspector     *asynq.Inspector
+	client        *asynq.Client
+	redis         redis.UniversalClient
+	queueSnapshot queueSnapshotEntry
 }
 
 func (c *connBundle) close() error {
@@ -105,6 +106,16 @@ func (r *connectionRegistry) List() []connectionDescriptor {
 		out = append(out, connectionDescriptor{connectionKey: key, Addr: r.conns[key].addr})
 	}
 	return out
+}
+
+func (r *connectionRegistry) bundles() []*connBundle {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	connections := make([]*connBundle, 0, len(r.order))
+	for _, key := range r.order {
+		connections = append(connections, r.conns[key])
+	}
+	return connections
 }
 
 func (r *connectionRegistry) Add(c RedisConnection) error {

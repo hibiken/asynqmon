@@ -1,4 +1,5 @@
 import React from "react";
+import { MemoryRouter } from "react-router-dom";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import ConnectionSelector from "./ConnectionSelector";
 
@@ -11,7 +12,8 @@ test("retains an available service and uses the destination's first service othe
     { environment: "prod", name: "shared", addr: "127.0.0.1:16380" },
   ];
   const { rerender } = render(
-    <ConnectionSelector connections={connections} selected={connections[1]} />
+    <ConnectionSelector connections={connections} selected={connections[1]} />,
+    { wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter> }
   );
   const environments = within(screen.getByRole("navigation", { name: "Redis environments" }));
 
@@ -41,7 +43,10 @@ test("searches only the active environment and highlights a match with the keybo
     name: `orbit-prod-${i}`,
     addr: "127.0.0.1:16380",
   }));
-  render(<ConnectionSelector connections={[...dev, ...prod]} selected={dev[0]} />);
+  render(
+    <ConnectionSelector connections={[...dev, ...prod]} selected={dev[0]} />,
+    { wrapper: ({ children }) => <MemoryRouter>{children}</MemoryRouter> }
+  );
 
   const input = screen.getByLabelText("Service", { selector: "input" });
   fireEvent.focus(input);

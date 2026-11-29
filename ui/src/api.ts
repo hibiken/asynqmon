@@ -14,16 +14,18 @@ const REDIS_SELECTION_HEADER = "X-Asynqmon-Redis-Selection";
 
 const axios = axiosClient.create();
 
+function connectionHeaders(selection: RedisSelection) {
+  const name = encodeURIComponent(selection.name);
+  return selection.environment === undefined
+    ? { [CONNECTION_HEADER]: name }
+    : { [REDIS_SELECTION_HEADER]: `${encodeURIComponent(selection.environment)}/${name}` };
+}
+
 export function setSelectedConnection(selection: RedisSelection) {
   const headers = axios.defaults.headers.common;
   delete headers[CONNECTION_HEADER];
   delete headers[REDIS_SELECTION_HEADER];
-  if (selection.environment !== undefined) {
-    headers[REDIS_SELECTION_HEADER] =
-      `${encodeURIComponent(selection.environment)}/${encodeURIComponent(selection.name)}`;
-  } else {
-    headers[CONNECTION_HEADER] = encodeURIComponent(selection.name);
-  }
+  Object.assign(headers, connectionHeaders(selection));
 }
 
 export interface RedisSelection {
@@ -35,6 +37,10 @@ export interface RedisConnection extends RedisSelection {
   addr: string;
 }
 
+export function connectionKey({ environment, name, addr }: RedisConnection): string {
+  return JSON.stringify([environment ?? null, name, addr]);
+}
+
 export interface ListConnectionsResponse {
   connections: RedisConnection[];
   default?: string;
@@ -43,6 +49,14 @@ export interface ListConnectionsResponse {
 
 export interface ListQueuesResponse {
   queues: Queue[];
+  snapshot?: QueueSnapshotStatus;
+}
+
+export interface QueueSnapshotStatus {
+  updated_at: string;
+  stale: boolean;
+  refreshing: boolean;
+  refresh_failed?: boolean;
 }
 
 export interface ListTasksResponse {
@@ -396,10 +410,11 @@ export interface PaginationOptions extends Record<string, number | undefined> {
   page?: number; // page number (1 being the first page)
 }
 
-export async function listQueues(): Promise<ListQueuesResponse> {
-  const resp = await axios({
+export async function listQueues(selection: RedisSelection): Promise<ListQueuesResponse> {
+  const resp = await axiosClient({
     method: "get",
     url: `${getBaseUrl()}/queues`,
+    headers: connectionHeaders(selection),
   });
   return resp.data;
 }

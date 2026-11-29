@@ -1,4 +1,5 @@
 import React from "react";
+import { Link, useHistory } from "react-router-dom";
 import Button from "@material-ui/core/Button";
 import ButtonGroup from "@material-ui/core/ButtonGroup";
 import Chip from "@material-ui/core/Chip";
@@ -111,7 +112,9 @@ function EnvironmentLinks({ choices, active, showLabel }: LinksProps) {
         {choices.map(({ label, target }) => (
           <Button
             key={label}
-            href={connectionHome(target)}
+            component={Link}
+            role="link"
+            to={connectionHome(target)}
             aria-current={label === active ? "true" : undefined}
             className={label === active ? `${classes.link} ${classes.current}` : classes.link}
           >
@@ -125,6 +128,7 @@ function EnvironmentLinks({ choices, active, showLabel }: LinksProps) {
 
 export default function ConnectionSelector({ connections, selected }: Props) {
   const classes = useStyles();
+  const history = useHistory();
   if (connections.length === 0) {
     return null;
   }
@@ -179,7 +183,7 @@ export default function ConnectionSelector({ connections, selected }: Props) {
           )}
           onChange={(_, target) => {
             if (target.name !== selected.name) {
-              window.location.assign(connectionHome(target));
+              history.push(connectionHome(target));
             }
           }}
           renderInput={(params) => (

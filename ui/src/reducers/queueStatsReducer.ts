@@ -12,6 +12,7 @@ import { DailyStat } from "../api";
 
 interface QueueStatsState {
   loading: boolean;
+  snapshotUpdatedAt?: string;
   data: { [qname: string]: DailyStat[] };
 }
 
@@ -33,6 +34,7 @@ export default function queueStatsReducer(
 
     case LIST_QUEUE_STATS_SUCCESS:
       return {
+        ...state,
         data: action.payload.stats,
         loading: false,
       };
@@ -44,10 +46,14 @@ export default function queueStatsReducer(
       };
 
     case LIST_QUEUES_SUCCESS: {
+      const { queues, snapshot } = action.payload;
+      if (snapshot && (snapshot.stale || snapshot.updated_at === state.snapshotUpdatedAt)) {
+        return state;
+      }
       // Copy to avoid mutation.
       let newData = { ...state.data };
       // Update today's stats with most up-to-date data.
-      for (const q of action.payload.queues) {
+      for (const q of queues) {
         const stats = newData[q.queue];
         if (!stats) {
           continue;
@@ -64,7 +70,7 @@ export default function queueStatsReducer(
         });
         newData[q.queue] = newStats;
       }
-      return { ...state, data: newData };
+      return { ...state, data: newData, snapshotUpdatedAt: snapshot?.updated_at };
     }
 
     default:
