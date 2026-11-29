@@ -54,19 +54,21 @@ This installs npm dependencies via Yarn, builds a production build of the React 
 
 ## UI themes
 
-Open **Settings → Theme** to choose System Default, Light, Dark, or Dracula.
-System Default follows the browser's color scheme. The browser remembers the
-selection locally, and older Dark Theme preferences map to their equivalents.
+In **Settings**, choose **Mode** (System Default, Light, or Dark) and
+**Theme** (Asynqmon or Dracula). System Default follows the browser's color
+scheme. Dracula uses [Alucard](https://draculatheme.com/spec) in light mode
+and Dracula Classic in dark mode. The browser remembers both choices locally.
 
-To add a palette, add an entry with a stable string ID and a display label to
-the theme definitions in [`src/theme.tsx`](src/theme.tsx). The selector and
-saved preference validation use the same definitions. Supply the Material UI
-palette (including surface, text, action, and status colors), queue-state and
-metrics chart colors, and a syntax highlighting palette. Reuse an existing
-syntax palette or add its style to [`SyntaxHighlighter.tsx`](src/components/SyntaxHighlighter.tsx).
+To add a theme family, add its light and dark palette definitions in
+[`src/theme.tsx`](src/theme.tsx). Register both palettes under a stable family
+ID and display label in `themeFamilies`. The selector and saved preference
+validation use this registry. Each mode needs a Material UI palette
+(including surface, text, action, and status colors), queue-state and metrics
+chart colors, and a syntax palette. Reuse an existing syntax palette or add its
+style to [`SyntaxHighlighter.tsx`](src/components/SyntaxHighlighter.tsx).
 
 Check text and chart labels against their surfaces, including hover and
 selection states. Aim for at least 4.5:1 for normal text and at least 3:1
 for chart marks and control indicators. Check navigation, table states,
 chart tooltips, dialogs, and keyboard focus in the browser. Switch to the new
-theme, reload the page, and switch back to System Default.
+theme, reload the page, and verify both modes and System Default.

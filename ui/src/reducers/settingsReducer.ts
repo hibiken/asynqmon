@@ -3,20 +3,21 @@ import {
   POLL_INTERVAL_CHANGE,
   SettingsActionTypes,
   TASK_ROWS_PER_PAGE_CHANGE,
-  THEME_PREFERENCE_CHANGE,
+  THEME_FAMILY_CHANGE,
+  THEME_MODE_CHANGE,
   TOGGLE_DRAWER,
 } from "../actions/settingsActions";
 import { defaultPageSize } from "../components/TablePaginationActions"
 import { DailyStatsKey, defaultDailyStatsKey } from "../views/DashboardView";
-
-import { ThemePreference } from "../theme";
+import type { ThemeFamily, ThemeMode } from "../theme";
 
 export interface SettingsState {
   // Time duration between data refresh.
   pollInterval: number;
 
-  // UI theme setting.
-  themePreference: ThemePreference;
+  // UI appearance preferences.
+  themeMode: ThemeMode;
+  themeFamily: ThemeFamily;
 
   // Whether the drawer (i.e. sidebar) is open or not.
   isDrawerOpen: boolean;
@@ -30,7 +31,8 @@ export interface SettingsState {
 
 export const initialState: SettingsState = {
   pollInterval: 8,
-  themePreference: "system",
+  themeMode: "system",
+  themeFamily: "asynqmon",
   isDrawerOpen: true,
   taskRowsPerPage: defaultPageSize,
   dailyStatsChartType: defaultDailyStatsKey,
@@ -47,10 +49,16 @@ function settingsReducer(
         pollInterval: action.value,
       };
 
-    case THEME_PREFERENCE_CHANGE:
+    case THEME_MODE_CHANGE:
       return {
         ...state,
-        themePreference: action.value,
+        themeMode: action.value,
+      };
+
+    case THEME_FAMILY_CHANGE:
+      return {
+        ...state,
+        themeFamily: action.value,
       };
 
     case TOGGLE_DRAWER:

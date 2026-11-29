@@ -13,7 +13,7 @@ interface ChartColors {
 declare module "@material-ui/core/styles/createTheme" {
   interface Theme {
     chartColors: ChartColors;
-    syntaxPalette: "light" | "dark" | "dracula";
+    syntaxPalette: "light" | "dark" | "dracula" | "alucard";
   }
 
   interface ThemeOptions {
@@ -23,7 +23,6 @@ declare module "@material-ui/core/styles/createTheme" {
 }
 
 interface ThemeDefinition {
-  label: string;
   palette: PaletteOptions & {
     type: "light" | "dark";
     primary: { main: string };
@@ -32,11 +31,22 @@ interface ThemeDefinition {
   syntaxPalette: Theme["syntaxPalette"];
 }
 
-const systemTheme = "system";
+// Alucard Classic: https://draculatheme.com/spec
+export const alucardColors = {
+  background: "#fffbeb",
+  foreground: "#1f1f1f",
+  muted: "#6c664b",
+  purple: "#644ac9",
+  cyan: "#036a96",
+  green: "#14710a",
+  orange: "#a34d14",
+  red: "#cb3a2a",
+  yellow: "#846e15",
+  pink: "#a3144d",
+};
 
 const themeDefinitions = {
   light: {
-    label: "Light",
     palette: {
       type: "light",
       primary: { main: "#345ece", contrastText: "#ffffff" },
@@ -61,7 +71,6 @@ const themeDefinitions = {
     syntaxPalette: "light",
   },
   dark: {
-    label: "Dark",
     palette: {
       type: "dark",
       primary: { main: "#8daaff", contrastText: "#171717" },
@@ -85,7 +94,6 @@ const themeDefinitions = {
     syntaxPalette: "dark",
   },
   dracula: {
-    label: "Dracula",
     palette: {
       type: "dark",
       primary: { main: "#bd93f9", dark: "#a981e7", contrastText: "#21222c" },
@@ -116,38 +124,80 @@ const themeDefinitions = {
     },
     syntaxPalette: "dracula",
   },
+  alucard: {
+    palette: {
+      type: "light",
+      primary: { main: alucardColors.purple, contrastText: alucardColors.background },
+      secondary: { main: alucardColors.cyan, contrastText: alucardColors.background },
+      background: { default: "#efeddc", paper: alucardColors.background },
+      text: { primary: alucardColors.foreground, secondary: alucardColors.muted },
+      divider: "#938b71",
+      action: {
+        hover: "rgba(100, 74, 201, 0.08)",
+        selected: "rgba(100, 74, 201, 0.12)",
+      },
+      success: { main: alucardColors.green },
+      error: { main: alucardColors.red },
+      warning: { main: alucardColors.orange },
+      info: { main: alucardColors.cyan },
+    },
+    chartColors: {
+      queueSize: {
+        active: alucardColors.purple,
+        pending: alucardColors.cyan,
+        aggregating: alucardColors.orange,
+        scheduled: alucardColors.yellow,
+        retry: alucardColors.pink,
+        archived: alucardColors.red,
+        completed: alucardColors.green,
+      },
+      metrics: [
+        alucardColors.purple, alucardColors.cyan, alucardColors.green,
+        alucardColors.pink, alucardColors.orange, alucardColors.yellow,
+      ],
+    },
+    syntaxPalette: "alucard",
+  },
 } as const;
 
 const definitions: Record<keyof typeof themeDefinitions, ThemeDefinition> =
   themeDefinitions;
 
-export type ThemePreference = typeof systemTheme | keyof typeof themeDefinitions;
+export const modeOptions = [
+  { value: "system", label: "System Default" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const;
 
-export const themeOptions = [
-  { value: systemTheme, label: "System Default" },
-  ...Object.entries(definitions).map(([value, { label }]) => ({ value, label })),
-];
+export type ThemeMode = typeof modeOptions[number]["value"];
 
-export function normalizeThemePreference(value: unknown): ThemePreference {
-  // Earlier versions persisted the Dark Theme setting as a numeric enum.
-  if (value === 1) {
-    return "dark";
-  }
-  if (value === 2) {
-    return "light";
-  }
-  if (typeof value === "string" && Object.prototype.hasOwnProperty.call(definitions, value)) {
-    return value as keyof typeof definitions;
-  }
-  return systemTheme;
+const themeFamilies = {
+  asynqmon: { label: "Asynqmon", light: "light", dark: "dark" },
+  dracula: { label: "Dracula", light: "alucard", dark: "dracula" },
+} as const;
+
+export type ThemeFamily = keyof typeof themeFamilies;
+
+export const themeOptions = Object.entries(themeFamilies)
+  .map(([value, { label }]) => ({ value, label }));
+
+export function normalizeThemeMode(value: unknown): ThemeMode {
+  return value === "light" || value === "dark" ? value : "system";
 }
 
-export function useTheme(themePreference: ThemePreference): Theme {
+export function normalizeThemeFamily(value: unknown): ThemeFamily {
+  if (typeof value === "string" && Object.prototype.hasOwnProperty.call(themeFamilies, value)) {
+    return value as ThemeFamily;
+  }
+  return "asynqmon";
+}
+
+export function useTheme(mode: ThemeMode, family: ThemeFamily): Theme {
   const prefersDarkMode = useMediaQuery("(prefers-color-scheme: dark)", { noSsr: true });
-  const preference = normalizeThemePreference(themePreference);
-  const themeName = preference === systemTheme
+  const resolvedMode = mode === "system"
     ? (prefersDarkMode ? "dark" : "light")
-    : preference;
+    : mode;
+  const themeName = themeFamilies[family][resolvedMode];
   return useMemo(() => {
     const { palette, chartColors, syntaxPalette } = definitions[themeName];
     return createTheme({

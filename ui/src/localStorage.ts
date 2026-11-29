@@ -1,6 +1,6 @@
 import { initialState as settingsInitialState } from "./reducers/settingsReducer"
 import { initialState as connectionsInitialState } from "./reducers/connectionsReducer"
-import { normalizeThemePreference } from "./theme";
+import { normalizeThemeFamily, normalizeThemeMode } from "./theme";
 import { AppState } from "./store";
 import { setSelectedConnectionName } from "./api";
 
@@ -17,11 +17,19 @@ export function loadState(): Partial<AppState> {
     if (selected) {
       setSelectedConnectionName(selected);
     }
+    const { themePreference, themeMode, themeFamily, ...savedSettings } =
+      savedState.settings ?? {};
+    // Migrate both the numeric Dark Theme setting and the combined theme selector.
+    const legacyMode = themePreference === 1 || themePreference === "dracula"
+      ? "dark"
+      : themePreference === 2 ? "light" : themePreference;
+    const legacyFamily = themePreference === "dracula" ? "dracula" : "asynqmon";
     return {
       settings: {
         ...settingsInitialState,
-        ...savedState.settings,
-        themePreference: normalizeThemePreference(savedState.settings?.themePreference),
+        ...savedSettings,
+        themeMode: normalizeThemeMode(themeMode ?? legacyMode),
+        themeFamily: normalizeThemeFamily(themeFamily ?? legacyFamily),
       },
       connections: {
         ...connectionsInitialState,

@@ -6,10 +6,26 @@ import styleDark from "react-syntax-highlighter/dist/esm/styles/hljs/atom-one-da
 import styleLight from "react-syntax-highlighter/dist/esm/styles/hljs/atom-one-light";
 import styleDracula from "react-syntax-highlighter/dist/esm/styles/hljs/dracula";
 
+import { alucardColors } from "../theme";
+
+const styleAlucard = {
+  hljs: {
+    ...styleLight.hljs,
+    background: alucardColors.background,
+    color: alucardColors.foreground,
+  },
+  "hljs-attr": { color: alucardColors.cyan },
+  "hljs-string": { color: alucardColors.yellow },
+  "hljs-number": { color: alucardColors.orange },
+  "hljs-literal": { color: alucardColors.pink },
+  "hljs-comment": { color: alucardColors.muted },
+};
+
 const syntaxStyles = {
   light: styleLight,
   dark: styleDark,
   dracula: styleDracula,
+  alucard: styleAlucard,
 };
 
 interface Props {

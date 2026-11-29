@@ -24,7 +24,7 @@ beforeEach(() => {
   });
 });
 
-test("switches the application theme from Settings and persists the preference", async () => {
+test("switches mode and theme independently and persists both", async () => {
   render(
     <Provider store={store}>
       <App />
@@ -32,45 +32,73 @@ test("switches the application theme from Settings and persists the preference",
   );
   await screen.findByText("default (localhost:6379)");
 
-  const selector = screen.getByRole("combobox", { name: "Theme" });
-  expect(selector).toHaveValue("system");
+  const mode = screen.getByRole("combobox", { name: "Mode" });
+  const theme = screen.getByRole("combobox", { name: "Theme" });
+  expect(mode).toHaveValue("system");
+  expect(theme).toHaveValue("asynqmon");
   expect(document.body).toHaveStyle({ backgroundColor: "rgb(245, 247, 249)" });
 
-  userEvent.selectOptions(selector, "dracula");
+  userEvent.selectOptions(theme, "dracula");
   await waitFor(() => {
-    expect(document.body).toHaveStyle({ backgroundColor: "rgb(33, 34, 44)" });
+    expect(document.body).toHaveStyle({ backgroundColor: "rgb(239, 237, 220)" });
   });
+  expect(mode).toHaveValue("system");
+
+  userEvent.selectOptions(mode, "dark");
+  expect(theme).toHaveValue("dracula");
+  expect(document.body).toHaveStyle({ backgroundColor: "rgb(33, 34, 44)" });
   expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
     "aria-current",
     "page"
   );
 
   saveState(store.getState());
-  expect(loadState().settings?.themePreference).toBe("dracula");
+  expect(loadState().settings).toMatchObject({
+    themeMode: "dark",
+    themeFamily: "dracula",
+  });
 
-  userEvent.selectOptions(selector, "system");
-  expect(selector).toHaveValue("system");
+  userEvent.selectOptions(theme, "asynqmon");
+  expect(mode).toHaveValue("dark");
+  expect(document.body).toHaveStyle({ backgroundColor: "rgb(48, 48, 48)" });
+
+  userEvent.selectOptions(mode, "system");
   expect(document.body).toHaveStyle({ backgroundColor: "rgb(245, 247, 249)" });
 });
 
 test.each([
-  [0, "system"],
-  [1, "dark"],
-  [2, "light"],
-  ["dracula", "dracula"],
-  ["unknown", "system"],
-  ["constructor", "system"],
-  [null, "system"],
-  [undefined, "system"],
-])("loads saved theme %p as %s", (storedTheme, expectedTheme) => {
+  [0, "system", "asynqmon"],
+  [1, "dark", "asynqmon"],
+  [2, "light", "asynqmon"],
+  ["system", "system", "asynqmon"],
+  ["light", "light", "asynqmon"],
+  ["dark", "dark", "asynqmon"],
+  ["dracula", "dark", "dracula"],
+  ["unknown", "system", "asynqmon"],
+  [null, "system", "asynqmon"],
+  [undefined, "system", "asynqmon"],
+])("migrates the saved theme %p to %s mode and %s theme", (previous, mode, family) => {
   localStorage.setItem("asynqmon:state", JSON.stringify({
-    settings: { themePreference: storedTheme, pollInterval: 12 },
+    settings: { themePreference: previous, pollInterval: 12 },
   }));
 
-  expect(loadState().settings).toMatchObject({
-    themePreference: expectedTheme,
+  const settings = loadState().settings;
+  expect(settings).toMatchObject({
+    themeMode: mode,
+    themeFamily: family,
     pollInterval: 12,
   });
+  expect(settings).not.toHaveProperty("themePreference");
+});
+
+test.each([
+  [{ themeMode: "sepia", themeFamily: "dracula" }, "system", "dracula"],
+  [{ themeMode: "light", themeFamily: "constructor" }, "light", "asynqmon"],
+  [{ themeMode: "system", themeFamily: "dracula", themePreference: "dark" }, "system", "dracula"],
+])("normalizes saved appearance %p to %s mode and %s theme", (stored, mode, family) => {
+  localStorage.setItem("asynqmon:state", JSON.stringify({ settings: stored }));
+
+  expect(loadState().settings).toMatchObject({ themeMode: mode, themeFamily: family });
 });
 
 test("can start with default settings when local storage is blocked", () => {

@@ -124,7 +124,8 @@ const useStyles = makeStyles((theme) => ({
 function mapStateToProps(state: AppState) {
   return {
     snackbar: state.snackbar,
-    themePreference: state.settings.themePreference,
+    themeMode: state.settings.themeMode,
+    themeFamily: state.settings.themeFamily,
     isDrawerOpen: state.settings.isDrawerOpen,
   };
 }
@@ -141,7 +142,7 @@ function SlideUpTransition(props: TransitionProps) {
 }
 
 function App(props: ConnectedProps<typeof connector>) {
-  const theme = useTheme(props.themePreference);
+  const theme = useTheme(props.themeMode, props.themeFamily);
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
