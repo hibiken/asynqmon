@@ -1,8 +1,9 @@
-import { ThemePreference } from "../reducers/settingsReducer";
+import type { ThemeFamily, ThemeMode } from "../theme";
 import { DailyStatsKey } from "../views/DashboardView";
 // List of settings related action types.
 export const POLL_INTERVAL_CHANGE = "POLL_INTERVAL_CHANGE";
-export const THEME_PREFERENCE_CHANGE = "THEME_PREFERENCE_CHANGE";
+export const THEME_MODE_CHANGE = "THEME_MODE_CHANGE";
+export const THEME_FAMILY_CHANGE = "THEME_FAMILY_CHANGE";
 export const TOGGLE_DRAWER = "TOGGLE_DRAWER";
 export const TASK_ROWS_PER_PAGE_CHANGE = "TASK_ROWS_PER_PAGE_CHANGE";
 export const DAILY_STATS_KEY_CHANGE = "DAILY_STATS_KEY_CHANGE";
@@ -12,9 +13,14 @@ interface PollIntervalChangeAction {
   value: number; // new poll interval value in seconds
 }
 
-interface ThemePreferenceChangeAction {
-  type: typeof THEME_PREFERENCE_CHANGE;
-  value: ThemePreference;
+interface ThemeModeChangeAction {
+  type: typeof THEME_MODE_CHANGE;
+  value: ThemeMode;
+}
+
+interface ThemeFamilyChangeAction {
+  type: typeof THEME_FAMILY_CHANGE;
+  value: ThemeFamily;
 }
 
 interface ToggleDrawerAction {
@@ -34,7 +40,8 @@ interface DailyStatsKeyChange {
 // Union of all settings related action types.
 export type SettingsActionTypes =
   | PollIntervalChangeAction
-  | ThemePreferenceChangeAction
+  | ThemeModeChangeAction
+  | ThemeFamilyChangeAction
   | ToggleDrawerAction
   | TaskRowsPerPageChange
   | DailyStatsKeyChange;
@@ -46,9 +53,16 @@ export function pollIntervalChange(value: number) {
   };
 }
 
-export function selectTheme(value: ThemePreference) {
+export function selectThemeMode(value: ThemeMode) {
   return {
-    type: THEME_PREFERENCE_CHANGE,
+    type: THEME_MODE_CHANGE,
+    value,
+  };
+}
+
+export function selectThemeFamily(value: ThemeFamily) {
+  return {
+    type: THEME_FAMILY_CHANGE,
     value,
   };
 }

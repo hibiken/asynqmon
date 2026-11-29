@@ -247,10 +247,10 @@ const useRowStyles = makeStyles((theme) => ({
     },
   },
   textGreen: {
-    color: theme.palette.success.dark,
+    color: theme.palette.success.main,
   },
   textRed: {
-    color: theme.palette.error.dark,
+    color: theme.palette.error.main,
   },
   boldCell: {
     fontWeight: 600,

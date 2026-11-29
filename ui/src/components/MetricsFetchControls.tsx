@@ -20,7 +20,6 @@ import FilterListIcon from "@material-ui/icons/FilterList";
 import dayjs from "dayjs";
 import { currentUnixtime, parseDuration } from "../utils";
 import { AppState } from "../store";
-import { isDarkTheme } from "../theme";
 
 function mapStateToProps(state: AppState) {
   return { pollInterval: state.settings.pollInterval };
@@ -703,7 +702,7 @@ const useShiftButtonStyles = makeStyles((theme: Theme) => ({
     color: (props: ShiftButtonProps) =>
       props.color
         ? props.color
-        : theme.palette.grey[isDarkTheme(theme) ? 200 : 700],
+        : theme.palette.text.secondary,
   },
 }));
 

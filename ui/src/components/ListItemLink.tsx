@@ -4,13 +4,12 @@ import ListItem from "@material-ui/core/ListItem";
 import ListItemIcon from "@material-ui/core/ListItemIcon";
 import ListItemText from "@material-ui/core/ListItemText";
 import Tooltip from "@material-ui/core/Tooltip";
-import { makeStyles } from "@material-ui/core/styles";
+import { alpha, makeStyles } from "@material-ui/core/styles";
 import {
   useRouteMatch,
   Link as RouterLink,
   LinkProps as RouterLinkProps,
 } from "react-router-dom";
-import { isDarkTheme } from "../theme";
 
 const useStyles = makeStyles((theme) => ({
   listItem: {
@@ -18,20 +17,14 @@ const useStyles = makeStyles((theme) => ({
     borderBottomRightRadius: "24px",
   },
   selected: {
-    backgroundColor: isDarkTheme(theme)
-      ? `${theme.palette.secondary.main}30`
-      : `${theme.palette.primary.main}30`,
+    backgroundColor: alpha(theme.palette.primary.main, 0.12),
   },
   selectedText: {
     fontWeight: 600,
-    color: isDarkTheme(theme)
-      ? theme.palette.secondary.main
-      : theme.palette.primary.main,
+    color: theme.palette.text.primary,
   },
   selectedIcon: {
-    color: isDarkTheme(theme)
-      ? theme.palette.secondary.main
-      : theme.palette.primary.main,
+    color: theme.palette.primary.main,
   },
 }));
 
@@ -64,6 +57,8 @@ function ListItemLink(props: Props): ReactElement {
         <ListItem
           button
           component={renderLink}
+          role="link"
+          aria-current={isMatch ? "page" : undefined}
           className={clsx(classes.listItem, isMatch && classes.selected)}
         >
           {icon && (

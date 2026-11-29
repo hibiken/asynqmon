@@ -52,7 +52,7 @@ const useStyles = makeStyles((theme) => ({
   },
   infoIcon: {
     marginLeft: theme.spacing(1),
-    color: theme.palette.grey[500],
+    color: theme.palette.text.secondary,
     cursor: "pointer",
   },
   tooltipSection: {

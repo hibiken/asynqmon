@@ -1,6 +1,5 @@
 import React from "react";
 import ReactDOM from "react-dom";
-import CssBaseline from "@material-ui/core/CssBaseline";
 import { Provider } from "react-redux";
 import App from "./App";
 import store from "./store";
@@ -31,7 +30,6 @@ store.subscribe(() => {
 
 ReactDOM.render(
   <React.StrictMode>
-    <CssBaseline />
     <Provider store={store}>
       <App />
     </Provider>

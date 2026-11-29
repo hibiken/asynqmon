@@ -1,4 +1,5 @@
 import React from "react";
+import { chartTooltipProps } from "./chartStyles";
 import {
   LineChart,
   Line,
@@ -29,14 +30,14 @@ export default function DailyStatsChart(props: Props) {
   return (
     <ResponsiveContainer>
       <LineChart data={data}>
-        <CartesianGrid strokeDasharray="3 3" />
+        <CartesianGrid stroke={theme.palette.divider} strokeDasharray="3 3" />
         <XAxis
           dataKey="date"
           minTickGap={10}
           stroke={theme.palette.text.secondary}
         />
         <YAxis stroke={theme.palette.text.secondary} />
-        <Tooltip />
+        <Tooltip {...chartTooltipProps(theme)} />
         <Legend />
         <Line
           type="monotone"

@@ -6,12 +6,12 @@ import Grid from "@material-ui/core/Grid";
 import Paper from "@material-ui/core/Paper";
 import Typography from "@material-ui/core/Typography";
 import Slider from "@material-ui/core/Slider";
-import { pollIntervalChange, selectTheme } from "../actions/settingsActions";
+import { pollIntervalChange, selectThemeFamily, selectThemeMode } from "../actions/settingsActions";
 import { AppState } from "../store";
-import FormControl from "@material-ui/core/FormControl/FormControl";
+import FormControl from "@material-ui/core/FormControl";
+import InputLabel from "@material-ui/core/InputLabel";
 import Select from "@material-ui/core/Select";
-import MenuItem from "@material-ui/core/MenuItem";
-import { ThemePreference } from "../reducers/settingsReducer";
+import { modeOptions, normalizeThemeFamily, normalizeThemeMode, themeOptions } from "../theme";
 
 const useStyles = makeStyles((theme) => ({
   container: {
@@ -24,29 +24,22 @@ const useStyles = makeStyles((theme) => ({
     overflow: "auto",
     flexDirection: "column",
   },
-  formControl: {
-    margin: theme.spacing(1),
-    display: "flex",
-    justifyContent: "space-between",
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  selectEmpty: {
-    marginTop: theme.spacing(2),
-  },
-  select: {
-    width: "200px",
+  appearanceControls: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))",
+    gap: theme.spacing(2),
   },
 }));
 
 function mapStateToProps(state: AppState) {
   return {
     pollInterval: state.settings.pollInterval,
-    themePreference: state.settings.themePreference,
+    themeMode: state.settings.themeMode,
+    themeFamily: state.settings.themeFamily,
   };
 }
 
-const mapDispatchToProps = { pollIntervalChange, selectTheme };
+const mapDispatchToProps = { pollIntervalChange, selectThemeFamily, selectThemeMode };
 
 const connector = connect(mapStateToProps, mapDispatchToProps);
 
@@ -64,12 +57,9 @@ function SettingsView(props: PropsFromRedux) {
     props.pollIntervalChange(val as number);
   };
 
-  const handleThemeChange = (event: React.ChangeEvent<{ value: unknown }>) => {
-    props.selectTheme(event.target.value as ThemePreference);
-  };
   return (
     <Container maxWidth="lg" className={classes.container}>
-      <Grid container spacing={3} justify="center">
+      <Grid container spacing={3} justifyContent="center">
         <Grid item xs={1} />
         <Grid item xs={6}>
           <Typography variant="h5" color="textPrimary">
@@ -102,31 +92,44 @@ function SettingsView(props: PropsFromRedux) {
             />
           </Paper>
         </Grid>
-        <Grid xs={5} />
+        <Grid item xs={5} />
 
-        <Grid item xs={1} />
-        <Grid item xs={6}>
+        <Grid item xs={12} sm={1} />
+        <Grid item xs={12} sm={6}>
           <Paper className={classes.paper} variant="outlined">
-            <FormControl variant="outlined" className={classes.formControl}>
-              <Typography color="textPrimary">Dark Theme</Typography>
-              <Select
-                labelId="theme-label"
-                id="theme-selected"
-                value={props.themePreference}
-                onChange={handleThemeChange}
-                label="theme preference"
-                className={classes.select}
-              >
-                <MenuItem value={ThemePreference.SystemDefault}>
-                  System Default
-                </MenuItem>
-                <MenuItem value={ThemePreference.Always}>Always</MenuItem>
-                <MenuItem value={ThemePreference.Never}>Never</MenuItem>
-              </Select>
-            </FormControl>
+            <div className={classes.appearanceControls}>
+              <FormControl variant="outlined">
+                <InputLabel htmlFor="theme-mode">Mode</InputLabel>
+                <Select
+                  native
+                  inputProps={{ id: "theme-mode" }}
+                  value={props.themeMode}
+                  onChange={(event) => props.selectThemeMode(normalizeThemeMode(event.target.value))}
+                  label="Mode"
+                >
+                  {modeOptions.map(({ value, label }) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </Select>
+              </FormControl>
+              <FormControl variant="outlined">
+                <InputLabel htmlFor="theme-family">Theme</InputLabel>
+                <Select
+                  native
+                  inputProps={{ id: "theme-family" }}
+                  value={props.themeFamily}
+                  onChange={(event) => props.selectThemeFamily(normalizeThemeFamily(event.target.value))}
+                  label="Theme"
+                >
+                  {themeOptions.map(({ value, label }) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
           </Paper>
         </Grid>
-        <Grid item xs={5} />
+        <Grid item xs={12} sm={5} />
       </Grid>
     </Container>
   );

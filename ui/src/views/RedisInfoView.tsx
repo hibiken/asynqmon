@@ -35,7 +35,6 @@ function mapStateToProps(state: AppState) {
     redisClusterNodesRaw: state.redis.rawClusterNodes,
     queueLocations: state.redis.queueLocations,
     pollInterval: state.settings.pollInterval,
-    themePreference: state.settings.themePreference,
   };
 }
 
