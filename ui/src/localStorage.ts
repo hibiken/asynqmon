@@ -1,4 +1,5 @@
 import { initialState as settingsInitialState } from "./reducers/settingsReducer"
+import { normalizeThemeFamily, normalizeThemeMode } from "./theme";
 import { AppState } from "./store";
 
 const LOCAL_STORAGE_KEY = "asynqmon:state";
@@ -10,10 +11,19 @@ export function loadState(): Partial<AppState> {
       return {};
     }
     const savedState = JSON.parse(serializedState);
+    const { themePreference, themeMode, themeFamily, ...savedSettings } =
+      savedState.settings ?? {};
+    // Migrate both the numeric Dark Theme setting and the combined theme selector.
+    const legacyMode = themePreference === 1 || themePreference === "dracula"
+      ? "dark"
+      : themePreference === 2 ? "light" : themePreference;
+    const legacyFamily = themePreference === "dracula" ? "dracula" : "asynqmon";
     return {
       settings: {
         ...settingsInitialState,
-        ...(savedState.settings || {}),
+        ...savedSettings,
+        themeMode: normalizeThemeMode(themeMode ?? legacyMode),
+        themeFamily: normalizeThemeFamily(themeFamily ?? legacyFamily),
       },
     }
   } catch (err) {

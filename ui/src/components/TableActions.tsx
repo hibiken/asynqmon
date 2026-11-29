@@ -16,7 +16,7 @@ const useStyles = makeStyles((theme) => ({
   },
   iconGroup: {
     paddingLeft: theme.spacing(1),
-    borderLeft: `1px solid ${theme.palette.grey[100]}`,
+    borderLeft: `1px solid ${theme.palette.divider}`,
   },
 }));
 
