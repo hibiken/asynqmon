@@ -58,6 +58,7 @@ type Options struct {
 type HTTPHandler struct {
 	router               *mux.Router
 	registry             *connectionRegistry
+	queueSnapshots       *queueSnapshotCache
 	rootPath             string // the value should not have the trailing slash
 	assets               *uiAssetsHandler
 	environmentURLPrefix string
@@ -122,11 +123,14 @@ func New(opts Options) *HTTPHandler {
 		prometheusAddr: opts.PrometheusAddress,
 		readOnly:       opts.ReadOnly,
 	}
-	router := muxRouter(opts, reg)
+	snapshots := newQueueSnapshotCache()
+	router := muxRouter(opts, reg, snapshots)
 	router.NotFoundHandler = assets
+	snapshots.warm(reg.bundles())
 	return &HTTPHandler{
 		router:               router,
 		registry:             reg,
+		queueSnapshots:       snapshots,
 		rootPath:             opts.RootPath,
 		assets:               assets,
 		environmentURLPrefix: (&url.URL{Path: opts.RootPath + "/environments/"}).EscapedPath(),
@@ -135,7 +139,10 @@ func New(opts Options) *HTTPHandler {
 
 // Close closes connections to redis.
 func (h *HTTPHandler) Close() error {
-	return h.registry.Close()
+	h.queueSnapshots.stop()
+	err := h.registry.Close()
+	h.queueSnapshots.work.Wait()
+	return err
 }
 
 // RootPath returns the root URL path used for asynqmon application.
@@ -147,7 +154,7 @@ func (h *HTTPHandler) RootPath() string {
 //go:embed ui/build/*
 var staticContents embed.FS
 
-func muxRouter(opts Options, reg *connectionRegistry) *mux.Router {
+func muxRouter(opts Options, reg *connectionRegistry, snapshots *queueSnapshotCache) *mux.Router {
 	router := mux.NewRouter().PathPrefix(opts.RootPath).Subrouter()
 
 	var payloadFmt PayloadFormatter = DefaultPayloadFormatter
@@ -162,12 +169,15 @@ func muxRouter(opts Options, reg *connectionRegistry) *mux.Router {
 
 	api := router.PathPrefix("/api").Subrouter()
 	api.Use(connectionMiddleware(reg, opts.RootPath+"/api/connections"))
+	if !opts.ReadOnly {
+		api.Use(snapshots.invalidateAfterMutation)
+	}
 
 	// Connection listing (no selected-connection header required).
 	api.HandleFunc("/connections", newListConnectionsHandlerFunc(reg)).Methods("GET")
 
 	// Queue endpoints.
-	api.HandleFunc("/queues", adaptInspector(newListQueuesHandlerFunc)).Methods("GET")
+	api.HandleFunc("/queues", newListQueuesHandlerFunc(snapshots)).Methods("GET")
 	api.HandleFunc("/queues/{qname}", adaptInspector(newGetQueueHandlerFunc)).Methods("GET")
 	api.HandleFunc("/queues/{qname}", adaptInspector(newDeleteQueueHandlerFunc)).Methods("DELETE")
 	api.HandleFunc("/queues/{qname}:pause", adaptInspector(newPauseQueueHandlerFunc)).Methods("POST")

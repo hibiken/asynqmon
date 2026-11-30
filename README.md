@@ -256,6 +256,23 @@ Next, go to [localhost:8080](http://localhost:8080) and see Asynqmon dashboard:
 
 ![Web UI Settings and adaptive dark mode](https://user-images.githubusercontent.com/11155743/114697149-3517c380-9d26-11eb-9f7a-ae2dd00aad5b.png)
 
+### Queue overview snapshots
+
+The server warms the queue overview for each configured Redis connection in the
+background with at most two startup collections at a time. The first visit waits
+for Redis if its connection has no snapshot. After a successful collection, the
+snapshot is fresh for one minute. The next read after expiry serves the previous
+snapshot immediately and starts at most one refresh for the selected connection.
+If the refresh fails, the server retains the last result and waits at least eight
+seconds before a request can retry. Successful mutations expire the affected
+connection's snapshot immediately. External changes are picked up on the next
+refresh.
+
+`GET /api/queues` still returns `queues` and adds `snapshot` with `updated_at`,
+`stale`, `refreshing`, and `refresh_failed` when applicable. The browser shows the
+snapshot timestamp. The queue history and task endpoints continue to read on
+demand.
+
 ## Import as a Library
 
 [![GoDoc](https://godoc.org/github.com/hibiken/asynqmon?status.svg)](https://godoc.org/github.com/hibiken/asynqmon)
