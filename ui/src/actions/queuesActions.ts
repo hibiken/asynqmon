@@ -1,11 +1,14 @@
 import { Dispatch } from "redux";
 import {
+  connectionKey,
   deleteQueue,
   listQueues,
   ListQueuesResponse,
   pauseQueue,
+  RedisConnection,
   resumeQueue,
 } from "../api";
+import type { AppState } from "../store";
 import { toErrorString, toErrorStringWithHttpStatus } from "../utils";
 
 // List of queue related action types.
@@ -99,21 +102,38 @@ export type QueuesActionTypes =
   | ResumeQueueSuccessAction
   | ResumeQueueErrorAction;
 
+const inFlight = new Map<string, Promise<ListQueuesResponse>>();
+
+function fetchQueues(connection: RedisConnection) {
+  const key = connectionKey(connection);
+  const pending = inFlight.get(key);
+  if (pending) {
+    return pending;
+  }
+  const request = listQueues(connection).finally(() => inFlight.delete(key));
+  inFlight.set(key, request);
+  return request;
+}
+
 export function listQueuesAsync() {
-  return async (dispatch: Dispatch<QueuesActionTypes>) => {
+  return async (dispatch: Dispatch, getState: () => AppState) => {
+    const { connections: { selected, visit }, queues } = getState();
+    if (!selected || queues.loading) {
+      return;
+    }
+
     dispatch({ type: LIST_QUEUES_BEGIN });
     try {
-      const response = await listQueues();
-      dispatch({
-        type: LIST_QUEUES_SUCCESS,
-        payload: response,
-      });
+      const payload = await fetchQueues(selected);
+      if (getState().connections.visit !== visit) {
+        return;
+      }
+      dispatch({ type: LIST_QUEUES_SUCCESS, payload });
     } catch (error) {
-      console.error(`listQueuesAsync: ${toErrorStringWithHttpStatus(error)}`);
-      dispatch({
-        type: LIST_QUEUES_ERROR,
-        error: toErrorString(error),
-      });
+      if (getState().connections.visit === visit) {
+        console.error(`listQueuesAsync: ${toErrorStringWithHttpStatus(error)}`);
+        dispatch({ type: LIST_QUEUES_ERROR, error: toErrorString(error) });
+      }
     }
   };
 }

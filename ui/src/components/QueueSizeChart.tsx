@@ -1,4 +1,5 @@
 import React from "react";
+import { chartTooltipProps } from "./chartStyles";
 import {
   BarChart,
   Bar,
@@ -30,6 +31,7 @@ interface TaskBreakdown {
 
 function QueueSizeChart(props: Props) {
   const theme = useTheme();
+  const colors = theme.chartColors.queueSize;
   const handleClick = (params: { activeLabel?: string } | null) => {
     const allQueues = props.data.map((b) => b.queue);
     if (
@@ -49,18 +51,18 @@ function QueueSizeChart(props: Props) {
         onClick={handleClick}
         style={{ cursor: "pointer" }}
       >
-        <CartesianGrid strokeDasharray="3 3" />
+        <CartesianGrid stroke={theme.palette.divider} strokeDasharray="3 3" />
         <XAxis dataKey="queue" stroke={theme.palette.text.secondary} />
         <YAxis stroke={theme.palette.text.secondary} />
-        <Tooltip />
+        <Tooltip {...chartTooltipProps(theme)} />
         <Legend />
-        <Bar dataKey="active" stackId="a" fill="#1967d2" />
-        <Bar dataKey="pending" stackId="a" fill="#669df6" />
-        <Bar dataKey="aggregating" stackId="a" fill="#e69138" />
-        <Bar dataKey="scheduled" stackId="a" fill="#fdd663" />
-        <Bar dataKey="retry" stackId="a" fill="#f666a9" />
-        <Bar dataKey="archived" stackId="a" fill="#ac4776" />
-        <Bar dataKey="completed" stackId="a" fill="#4bb543" />
+        <Bar dataKey="active" stackId="a" fill={colors.active} />
+        <Bar dataKey="pending" stackId="a" fill={colors.pending} />
+        <Bar dataKey="aggregating" stackId="a" fill={colors.aggregating} />
+        <Bar dataKey="scheduled" stackId="a" fill={colors.scheduled} />
+        <Bar dataKey="retry" stackId="a" fill={colors.retry} />
+        <Bar dataKey="archived" stackId="a" fill={colors.archived} />
+        <Bar dataKey="completed" stackId="a" fill={colors.completed} />
       </BarChart>
     </ResponsiveContainer>
   );

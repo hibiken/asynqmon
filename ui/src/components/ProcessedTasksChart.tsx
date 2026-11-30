@@ -1,4 +1,5 @@
 import React from "react";
+import { chartTooltipProps } from "./chartStyles";
 import {
   BarChart,
   Bar,
@@ -26,17 +27,17 @@ function ProcessedTasksChart(props: Props) {
   return (
     <ResponsiveContainer>
       <BarChart data={props.data} maxBarSize={120}>
-        <CartesianGrid strokeDasharray="3 3" />
+        <CartesianGrid stroke={theme.palette.divider} strokeDasharray="3 3" />
         <XAxis dataKey="queue" stroke={theme.palette.text.secondary} />
         <YAxis stroke={theme.palette.text.secondary} />
-        <Tooltip />
+        <Tooltip {...chartTooltipProps(theme)} />
         <Legend />
         <Bar
           dataKey="succeeded"
           stackId="a"
-          fill={theme.palette.success.light}
+          fill={theme.palette.success.main}
         />
-        <Bar dataKey="failed" stackId="a" fill={theme.palette.error.light} />
+        <Bar dataKey="failed" stackId="a" fill={theme.palette.error.main} />
       </BarChart>
     </ResponsiveContainer>
   );

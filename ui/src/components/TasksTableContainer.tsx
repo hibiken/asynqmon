@@ -17,7 +17,6 @@ import { useHistory } from "react-router-dom";
 import { queueDetailsPath, taskDetailsPath } from "../paths";
 import { QueueInfo } from "../reducers/queuesReducer";
 import { AppState } from "../store";
-import { isDarkTheme } from "../theme";
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -100,9 +99,7 @@ const useStyles = makeStyles((theme) => ({
   taskcount: {
     fontSize: "12px",
     color: theme.palette.text.secondary,
-    background: isDarkTheme(theme)
-      ? "#303030"
-      : theme.palette.background.default,
+    background: theme.palette.background.default,
     textAlign: "center",
     padding: "3px 6px",
     borderRadius: "10px",
@@ -118,9 +115,12 @@ const useStyles = makeStyles((theme) => ({
     position: "relative",
     maxWidth: 400,
     borderRadius: "18px",
-    backgroundColor: isDarkTheme(theme) ? "#303030" : theme.palette.grey[100],
-    "&:hover, &:focus": {
-      backgroundColor: isDarkTheme(theme) ? "#303030" : theme.palette.grey[200],
+    backgroundColor: theme.palette.background.default,
+    "&:hover": {
+      backgroundColor: theme.palette.action.hover,
+    },
+    "&:focus-within": {
+      outline: `2px solid ${theme.palette.primary.main}`,
     },
   },
   searchIcon: {

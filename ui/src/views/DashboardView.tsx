@@ -52,7 +52,7 @@ const useStyles = makeStyles((theme) => ({
   },
   infoIcon: {
     marginLeft: theme.spacing(1),
-    color: theme.palette.grey[500],
+    color: theme.palette.text.secondary,
     cursor: "pointer",
   },
   tooltipSection: {
@@ -65,7 +65,9 @@ const useStyles = makeStyles((theme) => ({
 
 function mapStateToProps(state: AppState) {
   return {
-    loading: state.queues.loading,
+    hasData: state.queues.hasData,
+    fresh: state.queues.fresh,
+    snapshot: state.queues.snapshot,
     queues: state.queues.data.map((q) => ({
       ...q.currentStats,
       requestPending: q.requestPending,
@@ -102,6 +104,8 @@ function DashboardView(props: Props) {
     dailyStatsKey,
   } = props;
   const classes = useStyles();
+  const { snapshot } = props;
+  const refreshFailed = Boolean(props.error || snapshot?.refresh_failed);
 
   usePolling(listQueuesAsync, pollInterval);
 
@@ -124,12 +128,12 @@ function DashboardView(props: Props) {
   return (
     <Container maxWidth="lg" className={classes.container}>
       <Grid container spacing={3}>
-        {props.error.length > 0 && (
+        {refreshFailed && (
           <Grid item xs={12}>
             <Alert severity="error">
               <AlertTitle>Error</AlertTitle>
-              Could not retrieve queues live data —{" "}
-              <strong>See the logs for details</strong>
+              Could not refresh queues.{" "}
+              {props.hasData && "Showing the last loaded queues."}
             </Alert>
           </Grid>
         )}
@@ -236,7 +240,19 @@ function DashboardView(props: Props) {
 
         <Grid item xs={12} className={classes.tableContainer}>
           <Paper className={classes.paper} variant="outlined">
-            {/* TODO: Add loading indicator  */}
+            {!props.fresh && !refreshFailed && (
+              <Typography color="textSecondary" role="status">
+                {props.hasData ? "Refreshing queues…" : "Loading queues…"}
+              </Typography>
+            )}
+            {snapshot && (
+              <Typography color="textSecondary" variant="body2">
+                Last updated:{" "}
+                <time dateTime={snapshot.updated_at}>
+                  {new Date(snapshot.updated_at).toLocaleString()}
+                </time>
+              </Typography>
+            )}
             <QueuesOverviewTable
               queues={queues}
               onPauseClick={props.pauseQueueAsync}

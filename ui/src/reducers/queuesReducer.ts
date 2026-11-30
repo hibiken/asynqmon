@@ -68,10 +68,13 @@ import {
   ARCHIVE_AGGREGATING_TASK_SUCCESS,
   LIST_AGGREGATING_TASKS_SUCCESS,
 } from "../actions/tasksActions";
-import { Queue } from "../api";
+import { ListQueuesResponse, Queue, QueueSnapshotStatus } from "../api";
 
 interface QueuesState {
   loading: boolean;
+  hasData: boolean;
+  fresh: boolean;
+  snapshot?: QueueSnapshotStatus;
   data: QueueInfo[];
   error: string;
 }
@@ -82,28 +85,57 @@ export interface QueueInfo {
   requestPending: boolean; // indicates pause/resume/delete action is pending on this queue
 }
 
-const initialState: QueuesState = { data: [], loading: false, error: "" };
+const initialState: QueuesState = {
+  data: [],
+  loading: false,
+  hasData: false,
+  fresh: false,
+  error: "",
+};
+
+function queueEntries(queues: Queue[], previous: QueueInfo[] = []): QueueInfo[] {
+  const pending = new Set(previous.filter((q) => q.requestPending).map((q) => q.name));
+  return queues.map((q) => ({
+    name: q.queue,
+    currentStats: q,
+    requestPending: pending.has(q.queue),
+  }));
+}
+
+export function restoreQueues({ queues, snapshot }: ListQueuesResponse): QueuesState {
+  return {
+    ...initialState,
+    hasData: true,
+    data: queueEntries(queues),
+    snapshot: snapshot && { ...snapshot, refreshing: false, refresh_failed: false },
+  };
+}
 
 function queuesReducer(
   state = initialState,
-  action: QueuesActionTypes | TasksActionTypes | GroupsActionTypes
+  action:
+    | QueuesActionTypes
+    | TasksActionTypes
+    | GroupsActionTypes
 ): QueuesState {
   switch (action.type) {
     case LIST_QUEUES_BEGIN:
-      return { ...state, loading: true };
+      return { ...state, loading: true, error: "" };
 
-    case LIST_QUEUES_SUCCESS:
-      const { queues } = action.payload;
+    case LIST_QUEUES_SUCCESS: {
+      const { queues, snapshot } = action.payload;
+      // Preserva ações locais quando o servidor devolve a mesma leitura.
+      const sameSnapshot = snapshot && state.snapshot?.updated_at === snapshot.updated_at;
       return {
         ...state,
         loading: false,
+        hasData: true,
+        fresh: !snapshot?.stale,
+        snapshot,
         error: "",
-        data: queues.map((q: Queue) => ({
-          name: q.queue,
-          currentStats: q,
-          requestPending: false,
-        })),
+        data: sameSnapshot ? state.data : queueEntries(queues, state.data),
       };
+    }
 
     case LIST_QUEUES_ERROR:
       return {

@@ -7,13 +7,10 @@ import Menu from "@material-ui/core/Menu";
 import MenuItem from "@material-ui/core/MenuItem";
 import ExpandMoreIcon from "@material-ui/icons/ExpandMore";
 import { paths as getPaths, queueDetailsPath } from "../paths";
-import { isDarkTheme } from "../theme";
 
 const StyledBreadcrumb = withStyles((theme: Theme) => ({
   root: {
-    backgroundColor: isDarkTheme(theme)
-      ? "#303030"
-      : theme.palette.background.default,
+    backgroundColor: theme.palette.background.default,
     height: theme.spacing(3),
     color: theme.palette.text.secondary,
     fontWeight: 400,

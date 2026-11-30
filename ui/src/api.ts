@@ -1,4 +1,4 @@
-import axios from "axios";
+import axiosClient from "axios";
 import queryString from "query-string";
 
 // In production build, API server is on listening on the same port as
@@ -9,8 +9,54 @@ const getBaseUrl = () =>
     ? `${window.ROOT_PATH}/api`
     : `http://localhost:8080${window.ROOT_PATH}/api`;
 
+const CONNECTION_HEADER = "X-Asynqmon-Connection-Encoded";
+const REDIS_SELECTION_HEADER = "X-Asynqmon-Redis-Selection";
+
+const axios = axiosClient.create();
+
+function connectionHeaders(selection: RedisSelection) {
+  const name = encodeURIComponent(selection.name);
+  return selection.environment === undefined
+    ? { [CONNECTION_HEADER]: name }
+    : { [REDIS_SELECTION_HEADER]: `${encodeURIComponent(selection.environment)}/${name}` };
+}
+
+export function setSelectedConnection(selection: RedisSelection) {
+  const headers = axios.defaults.headers.common;
+  delete headers[CONNECTION_HEADER];
+  delete headers[REDIS_SELECTION_HEADER];
+  Object.assign(headers, connectionHeaders(selection));
+}
+
+export interface RedisSelection {
+  name: string;
+  environment?: string;
+}
+
+export interface RedisConnection extends RedisSelection {
+  addr: string;
+}
+
+export function connectionKey({ environment, name, addr }: RedisConnection): string {
+  return JSON.stringify([environment ?? null, name, addr]);
+}
+
+export interface ListConnectionsResponse {
+  connections: RedisConnection[];
+  default?: string;
+  default_selection?: RedisSelection;
+}
+
 export interface ListQueuesResponse {
   queues: Queue[];
+  snapshot?: QueueSnapshotStatus;
+}
+
+export interface QueueSnapshotStatus {
+  updated_at: string;
+  stale: boolean;
+  refreshing: boolean;
+  refresh_failed?: boolean;
 }
 
 export interface ListTasksResponse {
@@ -364,10 +410,11 @@ export interface PaginationOptions extends Record<string, number | undefined> {
   page?: number; // page number (1 being the first page)
 }
 
-export async function listQueues(): Promise<ListQueuesResponse> {
-  const resp = await axios({
+export async function listQueues(selection: RedisSelection): Promise<ListQueuesResponse> {
+  const resp = await axiosClient({
     method: "get",
     url: `${getBaseUrl()}/queues`,
+    headers: connectionHeaders(selection),
   });
   return resp.data;
 }
@@ -540,6 +587,27 @@ export async function listCompletedTasks(
     url,
   });
   return resp.data;
+}
+
+export async function exportAllTasksCSV(
+  qname: string,
+  state: string
+): Promise<void> {
+  const resp = await axios({
+    method: "get",
+    url: `${getBaseUrl()}/queues/${qname}/tasks:export`,
+    params: { state },
+    responseType: "blob",
+  });
+  const blob = new Blob([resp.data], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.setAttribute("download", `${qname}-${state}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 export async function listAggregatingTasks(
@@ -1051,11 +1119,23 @@ export async function listSchedulerEnqueueEvents(
   return resp.data;
 }
 
+export async function runSchedulerEntry(entryId: string): Promise<void> {
+  await axios({
+    method: "post",
+    url: `${getBaseUrl()}/scheduler_entries/${entryId}:run`,
+  });
+}
+
 export async function getRedisInfo(): Promise<RedisInfoResponse> {
   const resp = await axios({
     method: "get",
     url: `${getBaseUrl()}/redis_info`,
   });
+  return resp.data;
+}
+
+export async function listConnections(): Promise<ListConnectionsResponse> {
+  const resp = await axiosClient.get(`${getBaseUrl()}/connections`);
   return resp.data;
 }
 

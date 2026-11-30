@@ -1,6 +1,7 @@
 package asynqmon
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -15,25 +16,45 @@ import (
 //   - http.Handler(s) for queue related endpoints
 // ****************************************************************************
 
-func newListQueuesHandlerFunc(inspector *asynq.Inspector) http.HandlerFunc {
+func newListQueuesHandlerFunc(cache *queueSnapshotCache) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		qnames, err := inspector.Queues()
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+		w.Header().Set("Cache-Control", "no-store")
+		result, err := cache.read(r.Context(), getConn(r))
+		if r.Context().Err() != nil {
 			return
 		}
-		snapshots := make([]*queueStateSnapshot, len(qnames))
-		for i, qname := range qnames {
-			qinfo, err := inspector.GetQueueInfo(qname)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
+		if err != nil {
+			status := http.StatusInternalServerError
+			if cache.ctx.Err() != nil {
+				status = http.StatusServiceUnavailable
 			}
-			snapshots[i] = toQueueStateSnapshot(qinfo)
+			http.Error(w, err.Error(), status)
+			return
 		}
-		payload := map[string]interface{}{"queues": snapshots}
-		json.NewEncoder(w).Encode(payload)
+		_ = json.NewEncoder(w).Encode(result)
 	}
+}
+
+func collectQueueSnapshots(ctx context.Context, inspector *asynq.Inspector) ([]*queueStateSnapshot, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	qnames, err := inspector.Queues()
+	if err != nil {
+		return nil, err
+	}
+	snapshots := make([]*queueStateSnapshot, len(qnames))
+	for i, qname := range qnames {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		qinfo, err := inspector.GetQueueInfo(qname)
+		if err != nil {
+			return nil, err
+		}
+		snapshots[i] = toQueueStateSnapshot(qinfo)
+	}
+	return snapshots, nil
 }
 
 func newGetQueueHandlerFunc(inspector *asynq.Inspector) http.HandlerFunc {
@@ -135,4 +156,41 @@ func newListQueueStatsHandlerFunc(inspector *asynq.Inspector) http.HandlerFunc {
 			return
 		}
 	}
+}
+
+func (cache *queueSnapshotCache) invalidateAfterMutation(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost && r.Method != http.MethodDelete {
+			next.ServeHTTP(w, r)
+			return
+		}
+		writer := &queueMutationWriter{ResponseWriter: w, onSuccess: func() {
+			cache.invalidate(getConn(r))
+		}}
+		next.ServeHTTP(writer, r)
+	})
+}
+
+type queueMutationWriter struct {
+	http.ResponseWriter
+	onSuccess   func()
+	wroteHeader bool
+}
+
+func (w *queueMutationWriter) WriteHeader(status int) {
+	if w.wroteHeader {
+		return
+	}
+	w.wroteHeader = true
+	if status >= 200 && status < 300 {
+		w.onSuccess()
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *queueMutationWriter) Write(data []byte) (int, error) {
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(data)
 }

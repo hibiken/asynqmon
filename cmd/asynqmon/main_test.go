@@ -23,6 +23,7 @@ func TestParseFlags(t *testing.T) {
 
 				// Default values
 				Port:                  8080,
+				RedisConnections:      "",
 				RedisPassword:         "",
 				RedisTLS:              "",
 				RedisURL:              "",
@@ -106,7 +107,7 @@ func TestMakeRedisConnOpt(t *testing.T) {
 				MasterName: "mymaster",
 				SentinelAddrs: []string{
 					"localhost:5000", "localhost:5001", "localhost:5002"},
-				Password: "secretpassword", // FIXME: Shouldn't this be SentinelPassword instead?
+				SentinelPassword: "secretpassword",
 			},
 		},
 		{
@@ -133,5 +134,15 @@ func TestMakeRedisConnOpt(t *testing.T) {
 					tc.want, got, diff)
 			}
 		})
+	}
+}
+
+func TestRedisEnvironmentFlagConflictsWithFlatConfig(t *testing.T) {
+	t.Setenv("ASYNQMON_REDIS_CONNECTIONS", `{"one":"127.0.0.1:16379"}`)
+	_, _, err := parseFlags("asynqmon", []string{
+		`--redis-environments={"dev":{"service":{"addr":"127.0.0.1:16380"}}}`,
+	})
+	if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Fatalf("parseFlags returned %v, want conflicting config error", err)
 	}
 }
