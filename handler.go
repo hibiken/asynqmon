@@ -40,6 +40,18 @@ type Options struct {
 	// to get the time series data about queue metrics and show them in the web UI.
 	PrometheusAddress string
 
+	// PrometheusBearerToken specifies an optional Bearer token for authenticating
+	// requests to the Prometheus server.
+	PrometheusBearerToken string
+
+	// PrometheusUsername specifies an optional username for HTTP Basic authentication
+	// with the Prometheus server.
+	PrometheusUsername string
+
+	// PrometheusPassword specifies an optional password for HTTP Basic authentication
+	// with the Prometheus server.
+	PrometheusPassword string
+
 	// Set ReadOnly to true to restrict user to view-only mode.
 	ReadOnly bool
 }
@@ -205,7 +217,8 @@ func muxRouter(opts Options, rc redis.UniversalClient, inspector *asynq.Inspecto
 	}
 
 	// Time series metrics endpoints.
-	api.HandleFunc("/metrics", newGetMetricsHandlerFunc(http.DefaultClient, opts.PrometheusAddress)).Methods("GET")
+	authHeader := buildPrometheusAuthHeader(opts.PrometheusBearerToken, opts.PrometheusUsername, opts.PrometheusPassword)
+	api.HandleFunc("/metrics", newGetMetricsHandlerFunc(http.DefaultClient, opts.PrometheusAddress, authHeader)).Methods("GET")
 
 	// Restrict APIs when running in read-only mode.
 	if opts.ReadOnly {

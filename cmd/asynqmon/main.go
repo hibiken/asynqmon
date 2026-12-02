@@ -42,6 +42,9 @@ type Config struct {
 	// Prometheus related configs
 	EnableMetricsExporter bool
 	PrometheusServerAddr  string
+	PrometheusBearerToken string
+	PrometheusUsername    string
+	PrometheusPassword    string
 
 	// Args are the positional (non-flag) command line arguments
 	Args []string
@@ -71,6 +74,9 @@ func parseFlags(progname string, args []string) (cfg *Config, output string, err
 	flags.IntVar(&conf.MaxResultLength, "max-result-length", getEnvOrDefaultInt("MAX_RESULT_LENGTH", 200), "maximum number of utf8 characters printed in the result cell in the Web UI")
 	flags.BoolVar(&conf.EnableMetricsExporter, "enable-metrics-exporter", getEnvOrDefaultBool("ENABLE_METRICS_EXPORTER", false), "enable prometheus metrics exporter to expose queue metrics")
 	flags.StringVar(&conf.PrometheusServerAddr, "prometheus-addr", getEnvDefaultString("PROMETHEUS_ADDR", ""), "address of prometheus server to query time series")
+	flags.StringVar(&conf.PrometheusBearerToken, "prometheus-bearer-token", getEnvDefaultString("PROMETHEUS_BEARER_TOKEN", ""), "bearer token for prometheus server authentication")
+	flags.StringVar(&conf.PrometheusUsername, "prometheus-username", getEnvDefaultString("PROMETHEUS_USERNAME", ""), "username for prometheus server basic authentication")
+	flags.StringVar(&conf.PrometheusPassword, "prometheus-password", getEnvDefaultString("PROMETHEUS_PASSWORD", ""), "password for prometheus server basic authentication")
 	flags.BoolVar(&conf.ReadOnly, "read-only", getEnvOrDefaultBool("READ_ONLY", false), "restrict to read-only mode")
 
 	err = flags.Parse(args)
@@ -151,7 +157,10 @@ func main() {
 		RedisConnOpt:      redisConnOpt,
 		PayloadFormatter:  asynqmon.PayloadFormatterFunc(payloadFormatterFunc(cfg)),
 		ResultFormatter:   asynqmon.ResultFormatterFunc(resultFormatterFunc(cfg)),
-		PrometheusAddress: cfg.PrometheusServerAddr,
+		PrometheusAddress:     cfg.PrometheusServerAddr,
+		PrometheusBearerToken: cfg.PrometheusBearerToken,
+		PrometheusUsername:    cfg.PrometheusUsername,
+		PrometheusPassword:    cfg.PrometheusPassword,
 		ReadOnly:          cfg.ReadOnly,
 	})
 	defer h.Close()

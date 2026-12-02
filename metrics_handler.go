@@ -1,6 +1,7 @@
 package asynqmon
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -35,7 +36,18 @@ type metricsFetchOptions struct {
 	queues []string
 }
 
-func newGetMetricsHandlerFunc(client *http.Client, prometheusAddr string) http.HandlerFunc {
+func buildPrometheusAuthHeader(bearerToken, username, password string) string {
+	if bearerToken != "" {
+		return "Bearer " + bearerToken
+	}
+	if username != "" || password != "" {
+		creds := base64.StdEncoding.EncodeToString([]byte(username + ":" + password))
+		return "Basic " + creds
+	}
+	return ""
+}
+
+func newGetMetricsHandlerFunc(client *http.Client, prometheusAddr, authHeader string) http.HandlerFunc {
 	// res is the result of calling a JSON API endpoint.
 	type res struct {
 		query string
@@ -85,7 +97,7 @@ func newGetMetricsHandlerFunc(client *http.Client, prometheusAddr string) http.H
 		for _, q := range queries {
 			go func(q string) {
 				url := buildPrometheusURL(prometheusAddr, q, opts)
-				msg, err := fetchPrometheusMetrics(client, url)
+				msg, err := fetchPrometheusMetrics(client, url, authHeader)
 				ch <- res{q, msg, err}
 			}(q)
 		}
@@ -189,8 +201,15 @@ func applyQueueFilter(promQL string, qnames []string) string {
 	return strings.ReplaceAll(promQL, "QUEUE_FILTER", b.String())
 }
 
-func fetchPrometheusMetrics(client *http.Client, url string) (*json.RawMessage, error) {
-	resp, err := client.Get(url)
+func fetchPrometheusMetrics(client *http.Client, url, authHeader string) (*json.RawMessage, error) {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	if authHeader != "" {
+		req.Header.Set("Authorization", authHeader)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
